@@ -202,6 +202,18 @@ export function calcMandatoryMonthlyExpense(
 }
 
 /**
+ * Default monthly pace for the emergency fund when no pace is stored (the
+ * reserve has no deadline and its pace can't be edited). Follows PRD G3: the
+ * 1-month reserve is filled within 3 months, the 3-month reserve within 12.
+ * Based on the target, not the remaining balance, so the pace doesn't shrink
+ * as money comes in; the plan caps it at what's left to fill.
+ */
+export function reserveDefaultMonthlyPace(target: number, stage: 1 | 3): number {
+  if (!(target > 0)) return 0
+  return roundMoney(target / (stage === 3 ? 12 : 3))
+}
+
+/**
  * Reserve target = mandatory monthly expense × stage (1 or 3 months).
  * mandatoryMonthly 0 (brand-new user) → target 0.
  */

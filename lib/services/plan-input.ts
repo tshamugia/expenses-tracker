@@ -10,7 +10,7 @@ import prisma from '@/lib/db/prisma'
 import { computeIncomeForecastForUser } from '@/lib/services/income-forecast-service'
 import { getCurrencyContext } from '@/lib/services/spend-status-service'
 import { roundMoney } from '@/lib/services/amortization'
-import { goalRequiredThisMonth } from '@/lib/services/goal-math'
+import { goalRequiredThisMonth, reserveDefaultMonthlyPace } from '@/lib/services/goal-math'
 import { toMonthlyAmount } from '@/lib/services/recurrence-monthly'
 import type { Conclusion, PlanInput } from '@/lib/services/plan-engine'
 import type { PlanConclusion } from '@/types/plan-types'
@@ -178,11 +178,16 @@ export async function gatherPlanInput(
         ? null
         : roundMoney(toDefault(Number(g.monthlyContribution), g.currency))
     if (g.isEmergencyFund) {
-      // The reserve has no deadline — it saves at its stored pace (Phase 4b).
+      // The reserve has no deadline — it saves at its stored pace (Phase 4b),
+      // or, since nothing sets that pace, at the PRD G3 default (1-month
+      // reserve in 3 months, 3-month reserve in 12). Without it the reserve —
+      // priority #1 — was always planned at 0.
+      const stage = g.reserveStage === 3 ? 3 : 1
       reserve = {
         goalId: g.id,
         label: g.name,
-        monthlyContribution: storedContribution ?? 0,
+        monthlyContribution:
+          storedContribution ?? reserveDefaultMonthlyPace(target, stage),
         remaining,
       }
     } else {
