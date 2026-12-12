@@ -105,11 +105,17 @@ export function buildRecurrenceRule(
  * shorter month is clamped to that month's last day (e.g. Jan 31 → Feb 28/29)
  * instead of overflowing into the following month.
  *
+ * `anchorDay` is the day of month the schedule was set up on (e.g. 31). When
+ * given, MONTHLY/YEARLY rules aim for that day instead of the current due
+ * date's day, so a bill clamped to Feb 28 goes back to Mar 31 rather than
+ * sticking to the 28th for good.
+ *
  * Returns null if the rule cannot be parsed (caller should treat as non-recurring).
  */
 export function getNextDueDate(
   currentDueDate: Date,
-  recurrenceRule: string | null | undefined
+  recurrenceRule: string | null | undefined,
+  anchorDay?: number | null
 ): Date | null {
   const parsed = parseRecurrenceRule(recurrenceRule)
   if (!parsed) return null
@@ -125,7 +131,7 @@ export function getNextDueDate(
       next.setDate(next.getDate() + 7 * interval)
       break
     case 'MONTHLY': {
-      const targetDay = currentDueDate.getDate()
+      const targetDay = anchorDay ?? currentDueDate.getDate()
       // Move to the first of the target month to avoid setMonth overflow,
       // then clamp the day to the target month's length.
       next.setDate(1)
@@ -139,7 +145,7 @@ export function getNextDueDate(
       break
     }
     case 'YEARLY': {
-      const targetDay = currentDueDate.getDate()
+      const targetDay = anchorDay ?? currentDueDate.getDate()
       next.setDate(1)
       next.setFullYear(next.getFullYear() + interval)
       const daysInMonth = new Date(
