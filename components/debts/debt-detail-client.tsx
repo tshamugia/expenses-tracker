@@ -72,7 +72,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
     startTransition(() => runOnce(async () => {
       const result = await applyPrepayment(debt.id, input)
       if (result.success) {
-        toast.success(t('paymentRecorded'))
+        toast.success(result.data?.paidOff ? t('debtClosed') : t('paymentRecorded'))
         setSimulatorOpen(false)
         router.refresh()
       } else {
@@ -187,6 +187,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
         schedule={schedule}
         currentSeq={currentSeq}
         annualRatePct={debt.annualRatePct}
+        firstPaymentDate={debt.firstPaymentDate}
         currency={debt.currency}
         onApply={handleApply}
         isApplying={isPending}

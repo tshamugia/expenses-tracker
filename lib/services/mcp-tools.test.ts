@@ -327,6 +327,9 @@ describe('registerExtrackerTools — behaviour', () => {
     await tools.get('update_expense')!.cb({ expenseId: UUID_A, amount: 5, nextDueDate: '2026-10-01' }, WRITE_CTX)
     expect(mockData.mcpUpdateExpense).toHaveBeenCalledWith('user-a', UUID_A, { amount: 5, nextDueDate: expect.any(Date) })
 
+    await tools.get('update_expense')!.cb({ expenseId: UUID_A, paymentCardId: null }, WRITE_CTX)
+    expect(mockData.mcpUpdateExpense).toHaveBeenLastCalledWith('user-a', UUID_A, { paymentCardId: null, nextDueDate: undefined })
+
     await tools.get('update_goal')!.cb({ goalId: UUID_A, targetDate: null, name: 'Car' }, WRITE_CTX)
     expect(mockData.mcpUpdateGoal).toHaveBeenCalledWith('user-a', UUID_A, { name: 'Car', targetDate: null })
 
@@ -432,6 +435,17 @@ describe('input schemas reject malformed arguments', () => {
 
     expect(schema('update_expense').safeParse({ amount: 5 }).success).toBe(false)
     expect(schema('update_expense').safeParse({ expenseId: UUID_A }).success).toBe(true)
+    // paymentCardId: omitted keeps the card, null unlinks it, a non-UUID is rejected
+    const updExpense = schema('update_expense') as unknown as {
+      safeParse: (v: unknown) => { success: boolean; data?: Record<string, unknown> }
+    }
+    const kept = updExpense.safeParse({ expenseId: UUID_A, title: 'Rent' })
+    expect(kept.success).toBe(true)
+    expect(kept.data).not.toHaveProperty('paymentCardId')
+    const unlinked = updExpense.safeParse({ expenseId: UUID_A, paymentCardId: null })
+    expect(unlinked.success).toBe(true)
+    expect(unlinked.data).toHaveProperty('paymentCardId', null)
+    expect(updExpense.safeParse({ expenseId: UUID_A, paymentCardId: 'card' }).success).toBe(false)
     expect(schema('delete_expense').safeParse({ expenseId: 'e1' }).success).toBe(false)
 
     const upd = schema('update_transaction')

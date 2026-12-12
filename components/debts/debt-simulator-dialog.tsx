@@ -36,6 +36,8 @@ interface DebtSimulatorDialogProps {
   schedule: SerializedScheduleItem[]
   currentSeq: number | null
   annualRatePct: number
+  /** The debt's first payment date — due dates of the new tail count from it. */
+  firstPaymentDate?: Date
   currency: string
   onApply: (input: { type: PrepaymentType; amount: number }) => void | Promise<void>
   isApplying?: boolean
@@ -56,6 +58,7 @@ function SimulatorBody({
   schedule,
   currentSeq,
   annualRatePct,
+  firstPaymentDate,
   currency,
   onApply,
   isApplying,
@@ -72,14 +75,15 @@ function SimulatorBody({
   const result = useMemo(() => {
     const value = Number(amount.replace(',', '.'))
     if (!currentSeq || !Number.isFinite(value) || value <= 0) return null
+    const anchor = firstPaymentDate ? new Date(firstPaymentDate) : undefined
     try {
       return type === 'extra_monthly'
-        ? simulateExtraMonthly(rows, currentSeq, value, annualRatePct)
-        : simulateLumpSum(rows, currentSeq, value, annualRatePct)
+        ? simulateExtraMonthly(rows, currentSeq, value, annualRatePct, anchor)
+        : simulateLumpSum(rows, currentSeq, value, annualRatePct, anchor)
     } catch {
       return null
     }
-  }, [amount, type, rows, currentSeq, annualRatePct])
+  }, [amount, type, rows, currentSeq, annualRatePct, firstPaymentDate])
 
   const parsedAmount = Number(amount.replace(',', '.'))
   const canApply = !!result && Number.isFinite(parsedAmount) && parsedAmount > 0

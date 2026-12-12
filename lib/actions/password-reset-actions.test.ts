@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockAuth, mockPrisma, mockCompare } = vi.hoisted(() => ({
+const { mockAuth, mockSignIn, mockPrisma, mockCompare } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
+  mockSignIn: vi.fn(),
   mockCompare: vi.fn(),
   mockPrisma: {
+    $transaction: vi.fn(async (ops: unknown[]) => ops),
     user: { findUnique: vi.fn(), update: vi.fn() },
     passwordResetToken: {
       findFirst: vi.fn(),
@@ -11,10 +13,13 @@ const { mockAuth, mockPrisma, mockCompare } = vi.hoisted(() => ({
       update: vi.fn(),
       updateMany: vi.fn(),
     },
+    mcpAccessToken: { updateMany: vi.fn() },
+    mcpOAuthGrant: { updateMany: vi.fn() },
+    mcpOAuthAuthorizationCode: { updateMany: vi.fn() },
   },
 }))
 
-vi.mock('@/auth', () => ({ auth: mockAuth }))
+vi.mock('@/auth', () => ({ auth: mockAuth, signIn: mockSignIn }))
 vi.mock('@/lib/db/prisma', () => ({ default: mockPrisma }))
 vi.mock('bcryptjs', () => ({ hash: vi.fn(async () => 'hashed'), compare: mockCompare }))
 vi.mock('@/lib/services/email', () => ({
@@ -80,6 +85,24 @@ describe('resetPasswordWithCode', () => {
     expect(mockPrisma.passwordResetToken.findFirst).toHaveBeenCalledTimes(RESET_CODE_MAX_ATTEMPTS)
   })
 
+  it('stamps the password change and revokes every session and MCP token', async () => {
+    mockPrisma.passwordResetToken.findFirst.mockResolvedValue({ id: 'tok-1' })
+    mockPrisma.user.findUnique.mockResolvedValue({ id: ME, emailVerified: null })
+
+    const result = await resetPasswordWithCode('reset-ok@example.com', '123456', GOOD)
+
+    expect(result).toEqual({ success: true, data: undefined })
+    const update = mockPrisma.user.update.mock.calls[0][0]
+    expect(update.where).toEqual({ id: ME })
+    expect(update.data).toMatchObject({ password: 'hashed', hasSetPassword: true })
+    expect(update.data.passwordChangedAt).toBeInstanceOf(Date)
+    expect(update.data.emailVerified).toBeInstanceOf(Date)
+    expect(mockPrisma.mcpAccessToken.updateMany.mock.calls[0][0].where).toEqual({ userId: ME, revokedAt: null })
+    expect(mockPrisma.mcpOAuthGrant.updateMany.mock.calls[0][0].where).toEqual({ userId: ME, revokedAt: null })
+    // Reset happens signed out: nobody is signed back in.
+    expect(mockSignIn).not.toHaveBeenCalled()
+  })
+
   it('counts attempts per email regardless of letter case', async () => {
     for (let i = 0; i < RESET_CODE_MAX_ATTEMPTS; i++) {
       await resetPasswordWithCode('Case@Example.com', String(200000 + i), GOOD)
@@ -97,7 +120,7 @@ describe('changePassword', () => {
   })
 
   it('changes the session user’s password after checking the current one', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue({ password: 'old-hash' })
+    mockPrisma.user.findUnique.mockResolvedValue({ email: 'me@example.com', password: 'old-hash' })
     mockCompare.mockResolvedValue(true)
 
     const result = await changePassword('Old1Password', GOOD)
@@ -106,8 +129,45 @@ describe('changePassword', () => {
     expect(mockPrisma.user.findUnique.mock.calls[0][0].where).toEqual({ id: ME })
     expect(mockPrisma.user.update).toHaveBeenCalledWith({
       where: { id: ME },
-      data: { password: 'hashed' },
+      data: { password: 'hashed', passwordChangedAt: expect.any(Date) },
     })
+  })
+
+  it('ends other sessions and MCP access but keeps this device signed in', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ email: 'me@example.com', password: 'old-hash' })
+    mockCompare.mockResolvedValue(true)
+
+    await changePassword('Old1Password', GOOD)
+
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
+    expect(mockPrisma.mcpAccessToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: ME, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    })
+    expect(mockPrisma.mcpOAuthGrant.updateMany).toHaveBeenCalledWith({
+      where: { userId: ME, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    })
+    expect(mockPrisma.mcpOAuthAuthorizationCode.updateMany).toHaveBeenCalledWith({
+      where: { userId: ME, usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    })
+    expect(mockSignIn).toHaveBeenCalledWith('credentials', {
+      email: 'me@example.com',
+      password: GOOD,
+      redirect: false,
+    })
+  })
+
+  it('changes nothing when the current password is wrong', async () => {
+    mockAuth.mockResolvedValue({ user: { id: 'user-wrong' } })
+    mockPrisma.user.findUnique.mockResolvedValue({ email: 'me@example.com', password: 'old-hash' })
+    mockCompare.mockResolvedValue(false)
+
+    await changePassword('Wrong1Password', GOOD)
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+    expect(mockSignIn).not.toHaveBeenCalled()
   })
 
   it('stops guessing the current password after the limit', async () => {

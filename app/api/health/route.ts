@@ -21,6 +21,7 @@ export async function GET() {
       { status: 200 }
     )
   } catch (error) {
+    // Details go to the server log only; the response stays generic.
     console.error('Health check failed:', error)
 
     return NextResponse.json(
@@ -29,7 +30,6 @@ export async function GET() {
         timestamp: new Date().toISOString(),
         uptime: process.uptime(),
         database: 'disconnected',
-        error: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 503 }
     )

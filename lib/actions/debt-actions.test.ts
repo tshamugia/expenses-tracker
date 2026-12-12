@@ -310,15 +310,14 @@ describe('recordDebtPayment', () => {
 
   it('uses the actual amount when provided (prepayment differs from installment)', async () => {
     mockPrisma.debtScheduleItem.findFirst.mockResolvedValue({
+      ...scheduleFixture(5000, 18, 24)[0],
       id: 'item-1',
-      debtId: 'debt-1',
-      paid: false,
-      payment: 249.62,
       debt: makeDebt(),
     })
     mockPrisma.transaction.create.mockResolvedValue({ id: 'tx-1' })
     mockPrisma.debtScheduleItem.update.mockResolvedValue({})
-    mockPrisma.debtScheduleItem.count.mockResolvedValue(23)
+    // no later paid rows, then 23 unpaid rows left
+    mockPrisma.debtScheduleItem.count.mockResolvedValueOnce(0).mockResolvedValue(23)
 
     await recordDebtPayment('item-1', { amount: 500 })
 

@@ -46,7 +46,11 @@ vi.mock('@/lib/services/goal-plan-impact', () => ({
   computeGoalWhatIf: vi.fn(),
 }))
 
-import { contributeToGoalForUser, withdrawFromGoalForUser } from './goal-service'
+import {
+  contributeToGoalForUser,
+  updateGoalForUser,
+  withdrawFromGoalForUser,
+} from './goal-service'
 
 const USER_ID = 'user-1'
 
@@ -164,6 +168,89 @@ describe('withdrawFromGoalForUser — entrySource', () => {
     expect(result.ok).toBe(true)
     expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ type: 'INCOME', amount: 100, entrySource: 'CLAUDE' }),
+    })
+  })
+})
+
+describe('contributeToGoalForUser — goal status', () => {
+  it('rejects a contribution to an archived goal', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'ARCHIVED' }))
+
+    const result = await contributeToGoalForUser(USER_ID, 'goal-1', { amount: 200 })
+
+    expect(result).toEqual({ ok: false, error: 'Archived goals do not accept contributions' })
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('rejects a contribution to a proposed (not yet approved) goal', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'PROPOSED' }))
+
+    const result = await contributeToGoalForUser(USER_ID, 'goal-1', { amount: 200 })
+
+    expect(result.ok).toBe(false)
+    expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
+  })
+
+  it('still accepts a contribution to an achieved goal', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'ACHIEVED' }))
+
+    const result = await contributeToGoalForUser(USER_ID, 'goal-1', { amount: 200 })
+
+    expect(result.ok).toBe(true)
+  })
+})
+
+describe('updateGoalForUser — status follows the target', () => {
+  beforeEach(() => {
+    mockPrisma.goal.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) =>
+      makeGoal({ ...data })
+    )
+  })
+
+  it('re-opens an achieved goal when the target is raised above what is saved', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'ACHIEVED', targetAmount: 500 }))
+    // saved 500 (beforeEach)
+
+    const result = await updateGoalForUser(USER_ID, 'goal-1', { targetAmount: 800 })
+
+    expect(result.ok).toBe(true)
+    expect(mockPrisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal-1' },
+      data: expect.objectContaining({ status: 'ACTIVE', targetAmount: 800 }),
+    })
+  })
+
+  it('marks an active goal achieved when the target is lowered to what is saved', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'ACTIVE', targetAmount: 1500 }))
+
+    await updateGoalForUser(USER_ID, 'goal-1', { targetAmount: 400 })
+
+    expect(mockPrisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal-1' },
+      data: expect.objectContaining({ status: 'ACHIEVED' }),
+    })
+  })
+
+  it('leaves the status alone when the target is not changed', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'ACHIEVED' }))
+
+    await updateGoalForUser(USER_ID, 'goal-1', { name: 'Renamed' })
+
+    expect(mockPrisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal-1' },
+      data: expect.objectContaining({ status: undefined }),
+    })
+    expect(mockPrisma.goalContribution.aggregate).not.toHaveBeenCalled()
+  })
+
+  it('does not activate a proposed goal through an edit', async () => {
+    mockPrisma.goal.findFirst.mockResolvedValue(makeGoal({ status: 'PROPOSED' }))
+
+    await updateGoalForUser(USER_ID, 'goal-1', { targetAmount: 100 })
+
+    expect(mockPrisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal-1' },
+      data: expect.objectContaining({ status: undefined }),
     })
   })
 })

@@ -10,7 +10,7 @@ import prisma from '@/lib/db/prisma'
 import { computeIncomeForecastForUser } from '@/lib/services/income-forecast-service'
 import { getCurrencyContext } from '@/lib/services/spend-status-service'
 import { roundMoney } from '@/lib/services/amortization'
-import { goalRequiredThisMonth } from '@/lib/services/goal-math'
+import { goalRequiredThisMonth, reserveDefaultMonthlyPace } from '@/lib/services/goal-math'
 import { toMonthlyAmount } from '@/lib/services/recurrence-monthly'
 import type { Conclusion, PlanInput } from '@/lib/services/plan-engine'
 import type { PlanConclusion } from '@/types/plan-types'
@@ -104,9 +104,12 @@ export async function gatherPlanInput(
         debt: { select: { name: true, currency: true } },
       },
     }),
+    // ACHIEVED goals are fetched too: one completed by a contribution inside
+    // this month still owes this month's requirement (it is skipped below when
+    // it was already fully funded at the start of the month).
     prisma.goal.findMany({
-      where: { userId, status: 'ACTIVE' },
-      include: { contributions: { select: { amount: true } } },
+      where: { userId, status: { in: ['ACTIVE', 'ACHIEVED'] } },
+      include: { contributions: { select: { amount: true, date: true } } },
     }),
   ])
 
@@ -168,21 +171,35 @@ export async function gatherPlanInput(
     // Goal amounts (target, contributions, stored pace) live in the goal's own
     // currency; the plan is in the default currency, so convert all three —
     // a $3,000 goal must not be planned as 3,000₾.
+    //
+    // The month's requirement is measured from the balance at the START of the
+    // month: contributions made inside the month count toward meeting it, not
+    // toward lowering it (issue #27 — 3,000 over 3 months asks 1,000; a 750
+    // contribution must not turn that into "750 is enough").
     const saved = roundMoney(
-      g.contributions.reduce((s, c) => s + toDefault(Number(c.amount), g.currency), 0)
+      g.contributions.reduce(
+        (s, c) => (c.date < monthStart ? s + toDefault(Number(c.amount), g.currency) : s),
+        0
+      )
     )
     const target = toDefault(Number(g.targetAmount), g.currency)
     const remaining = Math.max(0, roundMoney(target - saved))
+    if (g.status === 'ACHIEVED' && remaining <= 0) continue
     const storedContribution =
       g.monthlyContribution === null
         ? null
         : roundMoney(toDefault(Number(g.monthlyContribution), g.currency))
     if (g.isEmergencyFund) {
-      // The reserve has no deadline — it saves at its stored pace (Phase 4b).
+      // The reserve has no deadline — it saves at its stored pace (Phase 4b),
+      // or, since nothing sets that pace, at the PRD G3 default (1-month
+      // reserve in 3 months, 3-month reserve in 12). Without it the reserve —
+      // priority #1 — was always planned at 0.
+      const stage = g.reserveStage === 3 ? 3 : 1
       reserve = {
         goalId: g.id,
         label: g.name,
-        monthlyContribution: storedContribution ?? 0,
+        monthlyContribution:
+          storedContribution ?? reserveDefaultMonthlyPace(target, stage),
         remaining,
       }
     } else {

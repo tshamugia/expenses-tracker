@@ -3,7 +3,8 @@
 /**
  * Consent screen body for /oauth/authorize. Shows who is asking (client name +
  * redirect host — the host is the trustworthy part, the name is self-asserted),
- * which permissions are requested, and lets the user withhold `write`.
+ * which permissions are requested, and lets the user opt in to `write`
+ * (off by default; `read` is always part of an approval).
  * The approve/deny decision goes through Server Actions that re-validate the
  * raw request parameters; the result URL is followed with a full navigation
  * because it points at the client (e.g. claude.ai), not at this app.
@@ -42,7 +43,8 @@ export function ConsentForm({
 }: ConsentFormProps) {
   const t = useTranslations('OAuthConsent')
   const writeRequested = requestedScopes.includes('write')
-  const [allowWrite, setAllowWrite] = useState(writeRequested)
+  // Least privilege: write access is opt-in even when the client asks for it.
+  const [allowWrite, setAllowWrite] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<'approve' | 'deny' | null>(null)
   const [, startTransition] = useTransition()

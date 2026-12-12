@@ -289,7 +289,8 @@ export interface UpdateExpenseInput {
   description?: string
   category?: string
   icon?: string | null
-  paymentCardId?: string
+  /** undefined = leave the linked card unchanged, null (or '') = unlink it */
+  paymentCardId?: string | null
   isRecurring?: boolean
   recurrenceRule?: string
   startDate?: Date
@@ -320,6 +321,11 @@ async function ownsPaymentCard(
 
 const PAYMENT_CARD_NOT_FOUND = 'Payment card not found or access denied'
 
+/** Same calendar day (UTC), ignoring the time of day the form or MCP sent. */
+function isSameDay(a: Date | null | undefined, b: Date): boolean {
+  return !!a && a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10)
+}
+
 export async function createExpenseForUser(
   userId: string,
   input: CreateExpenseInput
@@ -342,7 +348,8 @@ export async function createExpenseForUser(
         paymentCardId: input.paymentCardId || null,
         isRecurring: input.isRecurring || false,
         recurrenceRule: input.recurrenceRule,
-        startDate: input.startDate,
+        // The first due date anchors the schedule's day of month (see getNextDueDate)
+        startDate: input.startDate ?? input.nextDueDate,
         nextDueDate: input.nextDueDate,
       },
     })
@@ -441,8 +448,44 @@ export async function updateExpenseForUser(
       return { success: false, error: PAYMENT_CARD_NOT_FOUND }
     }
 
+    // The current (earliest unpaid) Payment drives reminders and the amount
+    // recorded when the bill is paid, so it must follow the expense's new
+    // due date / amount.
+    const dueDateChanged =
+      input.nextDueDate !== undefined &&
+      !isSameDay(existingExpense.nextDueDate, input.nextDueDate)
+    const pendingPayment =
+      input.amount !== undefined || input.nextDueDate !== undefined
+        ? await prisma.payment.findFirst({
+            where: { expenseId: id, paid: false },
+            orderBy: { dueDate: 'asc' },
+          })
+        : null
+
+    const paymentWrite = pendingPayment
+      ? prisma.payment.update({
+          where: { id: pendingPayment.id },
+          data: {
+            amount: input.amount,
+            dueDate: input.nextDueDate,
+            // A snooze was for the old date; drop it when the date moves
+            ...(dueDateChanged ? { snoozedUntil: null } : {}),
+          },
+        })
+      : input.nextDueDate !== undefined
+        ? // No open payment yet (e.g. the bill had no due date): start one
+          prisma.payment.create({
+            data: {
+              expenseId: id,
+              dueDate: input.nextDueDate,
+              amount: input.amount ?? existingExpense.amount,
+              paid: false,
+            },
+          })
+        : null
+
     // Business logic: Update expense with Prisma
-    const expense = await prisma.expense.update({
+    const expenseWrite = prisma.expense.update({
       where: { id },
       data: {
         title: input.title,
@@ -452,18 +495,27 @@ export async function updateExpenseForUser(
         category: input.category,
         // undefined = leave unchanged, null = clear the icon
         icon: input.icon,
-        paymentCardId: input.paymentCardId || null,
+        // undefined = leave the linked card unchanged, null/'' = unlink it
+        paymentCardId:
+          input.paymentCardId === undefined ? undefined : input.paymentCardId || null,
         isRecurring: input.isRecurring,
         // Clear the stored rule when recurrence is explicitly turned off
         recurrenceRule:
           input.isRecurring === false ? null : input.recurrenceRule,
-        startDate: input.startDate,
+        // A new due date re-anchors the schedule's day of month
+        startDate: input.startDate ?? (dueDateChanged ? input.nextDueDate : undefined),
         nextDueDate: input.nextDueDate,
       },
       include: {
         payments: true,
       },
     })
+
+    // Expense and its current Payment change together or not at all; the
+    // payment write goes first so the returned expense includes it.
+    const expense = paymentWrite
+      ? (await prisma.$transaction([paymentWrite, expenseWrite]))[1]
+      : await expenseWrite
 
     // Revalidate pages
     revalidatePath('/expenses')
@@ -622,8 +674,9 @@ export async function markExpensePaidForUser(
     // the next unpaid payment so the cycle continues automatically.
     if (expense.isRecurring) {
       const baseDate = payment.dueDate ?? expense.nextDueDate
+      // Keep month-end bills on their original day (Jan 31 → Feb 28 → Mar 31)
       const nextDueDate = baseDate
-        ? getNextDueDate(baseDate, expense.recurrenceRule)
+        ? getNextDueDate(baseDate, expense.recurrenceRule, expense.startDate?.getDate())
         : null
 
       if (nextDueDate) {

@@ -51,18 +51,27 @@ export function serializeItem(item: DebtScheduleItem): SerializedScheduleItem {
 
 /**
  * Progress snapshot from a (serialized) schedule — all in the debt's currency.
+ * Pass the debt's starting `principal` as `originalPrincipal`: early (lump-sum)
+ * repayments live in the ledger, not in the schedule, so without it the paid
+ * share misses them and the loan looks smaller than it was.
  */
 export function computeDebtProgress(
   schedule: SerializedScheduleItem[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  originalPrincipal?: number
 ): DebtProgress {
   const sorted = [...schedule].sort((a, b) => a.seq - b.seq)
   const paid = sorted.filter((s) => s.paid)
   const unpaid = sorted.filter((s) => !s.paid)
 
-  const paidPrincipal = roundMoney(paid.reduce((s, i) => s + i.principalPart, 0))
   const remainingPrincipal = remainingPrincipalOf(sorted)
-  const originalPrincipal = roundMoney(paidPrincipal + remainingPrincipal)
+  const scheduledPaidPrincipal = roundMoney(paid.reduce((s, i) => s + i.principalPart, 0))
+  const original =
+    originalPrincipal !== undefined && Number.isFinite(originalPrincipal)
+      ? roundMoney(originalPrincipal)
+      : roundMoney(scheduledPaidPrincipal + remainingPrincipal)
+  // Everything no longer owed: installments' principal plus early repayments
+  const paidPrincipal = Math.max(0, roundMoney(original - remainingPrincipal))
   const paidInterest = roundMoney(paid.reduce((s, i) => s + i.interestPart, 0))
   const remainingInterest = roundMoney(
     unpaid.reduce((s, i) => s + i.interestPart, 0)
@@ -75,14 +84,14 @@ export function computeDebtProgress(
   startOfToday.setHours(0, 0, 0, 0)
 
   return {
-    originalPrincipal,
+    originalPrincipal: original,
     paidPrincipal,
     remainingPrincipal,
     paidInterest,
     remainingInterest,
     totalInterest,
     totalToPay,
-    progressRatio: originalPrincipal > 0 ? paidPrincipal / originalPrincipal : 0,
+    progressRatio: original > 0 ? Math.min(1, paidPrincipal / original) : 0,
     paidCount: paid.length,
     totalCount: sorted.length,
     nextDueDate: next ? new Date(next.dueDate) : null,
@@ -116,7 +125,7 @@ export async function buildDebtsOverview(userId: string, now: Date = new Date())
 
   const items: DebtListItem[] = debts.map((debt) => ({
     debt: serializeDebt(debt),
-    progress: computeDebtProgress(debt.schedule.map(serializeItem), now),
+    progress: computeDebtProgress(debt.schedule.map(serializeItem), now, Number(debt.principal)),
   }))
 
   const activeItems = items.filter((i) => i.debt.status === 'ACTIVE')

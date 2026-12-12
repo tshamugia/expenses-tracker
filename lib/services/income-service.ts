@@ -10,6 +10,10 @@
 
 import { endOfMonth, startOfMonth } from 'date-fns'
 import prisma from '@/lib/db/prisma'
+import {
+  excludeTransactionIds,
+  findGoalWithdrawalTransactionIds,
+} from '@/lib/services/goal-withdrawals'
 import { accrueStableIncomeForUser } from '@/lib/services/income-accrual'
 import { computeIncomeForecastForUser } from '@/lib/services/income-forecast-service'
 import { fail, ok, type Outcome } from '@/lib/services/outcome'
@@ -209,11 +213,14 @@ export async function sumMonthIncome(
   context: CurrencyContext,
   now: Date = new Date()
 ): Promise<number> {
+  // Goal/reserve withdrawals are the user's own savings, not income (issue #20)
+  const goalWithdrawalTxIds = await findGoalWithdrawalTransactionIds(userId)
   const transactions = await prisma.transaction.findMany({
     where: {
       userId,
       type: 'INCOME',
       date: { gte: startOfMonth(now), lte: endOfMonth(now) },
+      ...excludeTransactionIds(goalWithdrawalTxIds),
     },
     select: { amount: true, currency: true },
   })
@@ -258,6 +265,8 @@ export async function buildIncomeOverview(
       context.eurRate
     )
 
+  // Goal/reserve withdrawals are the user's own savings, not income (issue #20)
+  const goalWithdrawalTxIds = await findGoalWithdrawalTransactionIds(userId)
   const [sources, monthTransactions] = await Promise.all([
     prisma.incomeSource.findMany({
       where: { userId },
@@ -268,6 +277,7 @@ export async function buildIncomeOverview(
         userId,
         type: 'INCOME',
         date: { gte: startOfMonth(now), lte: endOfMonth(now) },
+        ...excludeTransactionIds(goalWithdrawalTxIds),
       },
       include: { incomeSource: { select: { name: true } } },
       orderBy: { date: 'desc' },

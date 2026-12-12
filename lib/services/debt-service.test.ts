@@ -92,10 +92,8 @@ beforeEach(() => {
 describe('recordDebtPaymentForUser — entrySource', () => {
   beforeEach(() => {
     mockPrisma.debtScheduleItem.findFirst.mockResolvedValue({
+      ...scheduleFixture(5000, 18, 24)[0],
       id: 'item-1',
-      debtId: 'debt-1',
-      paid: false,
-      payment: 249.62,
       debt: makeDebt(),
     })
     mockPrisma.debtScheduleItem.update.mockResolvedValue({})
@@ -113,6 +111,8 @@ describe('recordDebtPaymentForUser — entrySource', () => {
   })
 
   it('records the given source (CLAUDE from the MCP server)', async () => {
+    // a different amount first checks for later paid rows (none)
+    mockPrisma.debtScheduleItem.count.mockResolvedValueOnce(0)
     const result = await recordDebtPaymentForUser(USER_ID, 'item-1', { amount: 300 }, undefined, 'CLAUDE')
 
     expect(result.ok).toBe(true)

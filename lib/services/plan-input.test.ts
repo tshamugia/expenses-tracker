@@ -58,10 +58,16 @@ type GoalRow = {
   monthlyContribution: number | null
   priority: number
   isEmergencyFund: boolean
-  contributions: { amount: number }[]
+  status: 'ACTIVE' | 'ACHIEVED'
+  contributions: { amount: number; date?: Date }[]
 }
 
+// Contributions without a date are treated as made before the planned month.
+const BEFORE_MONTH = new Date(2026, 7, 15) // 15 Aug 2026
+const IN_MONTH = new Date(2026, 8, 10) // 10 Sep 2026
+
 function goal(partial: Partial<GoalRow>): GoalRow {
+  const { contributions = [], ...rest } = partial
   return {
     id: 'g',
     name: 'Goal',
@@ -71,8 +77,9 @@ function goal(partial: Partial<GoalRow>): GoalRow {
     monthlyContribution: null,
     priority: 2,
     isEmergencyFund: false,
-    contributions: [],
-    ...partial,
+    status: 'ACTIVE',
+    ...rest,
+    contributions: contributions.map((c) => ({ date: BEFORE_MONTH, ...c })),
   }
 }
 
@@ -168,6 +175,65 @@ describe('gatherPlanInput — goal currency conversion', () => {
     expect(input.goals).toEqual([])
   })
 
+  it('measures the month requirement from the start-of-month balance (issue #27)', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      goal({
+        id: 'g-car',
+        name: 'Car',
+        targetAmount: 3000,
+        targetDate: new Date(2026, 11, 1), // 3 calendar months from Sep
+        contributions: [{ amount: 750, date: IN_MONTH }],
+      }),
+    ])
+
+    // Regenerated mid-month, after the 750 contribution
+    const { input } = await gatherPlanInput(USER_ID, MONTH, new Date(2026, 8, 12))
+
+    // Still 3000 ÷ 3 = 1000 this month, not (3000 − 750) ÷ 3 = 750
+    expect(input.goals[0]).toMatchObject({ monthlyContribution: 1000, remaining: 3000 })
+  })
+
+  it('counts contributions from earlier months toward the requirement', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      goal({
+        id: 'g-car',
+        name: 'Car',
+        targetAmount: 3000,
+        targetDate: new Date(2026, 11, 1),
+        contributions: [{ amount: 600, date: BEFORE_MONTH }, { amount: 750, date: IN_MONTH }],
+      }),
+    ])
+
+    const { input } = await gatherPlanInput(USER_ID, MONTH)
+
+    expect(input.goals[0]).toMatchObject({ monthlyContribution: 800, remaining: 2400 })
+  })
+
+  it('keeps a goal completed inside the month in the plan', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      goal({
+        id: 'g-done',
+        name: 'Phone',
+        targetAmount: 1000,
+        status: 'ACHIEVED',
+        targetDate: new Date(2026, 8, 30),
+        contributions: [{ amount: 400, date: BEFORE_MONTH }, { amount: 600, date: IN_MONTH }],
+      }),
+      goal({
+        id: 'g-old',
+        name: 'Old',
+        targetAmount: 500,
+        status: 'ACHIEVED',
+        contributions: [{ amount: 500, date: BEFORE_MONTH }],
+      }),
+    ])
+
+    const { input } = await gatherPlanInput(USER_ID, MONTH)
+
+    expect(input.goals).toHaveLength(1)
+    expect(input.goals[0]).toMatchObject({ goalId: 'g-done', monthlyContribution: 600 })
+  })
+
   it('leaves goals already in the default currency untouched', async () => {
     mockPrisma.goal.findMany.mockResolvedValue([
       goal({
@@ -204,5 +270,53 @@ describe('gatherPlanInput — goal currency conversion', () => {
     expect(currency).toBe('USD')
     // remaining $800 ÷ 3 months
     expect(input.goals[0]).toMatchObject({ remaining: 800, monthlyContribution: 266.67 })
+  })
+})
+
+describe('gatherPlanInput — reserve pace (issue #25)', () => {
+  it('plans the reserve at the default pace when no pace is stored', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      {
+        ...goal({
+          id: 'g-res',
+          name: 'Reserve',
+          targetAmount: 3000,
+          priority: 1,
+          isEmergencyFund: true,
+          contributions: [{ amount: 500 }],
+        }),
+        reserveStage: 1,
+      },
+    ])
+
+    const { input } = await gatherPlanInput(USER_ID, MONTH)
+
+    // 1-month reserve of 3000₾ filled over 3 months → 1000₾/mo; 2500₾ left
+    expect(input.reserve).toEqual({
+      goalId: 'g-res',
+      label: 'Reserve',
+      monthlyContribution: 1000,
+      remaining: 2500,
+    })
+  })
+
+  it('spreads the 3-month reserve over 12 months', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      {
+        ...goal({
+          id: 'g-res',
+          name: 'Reserve',
+          targetAmount: 9000,
+          priority: 1,
+          isEmergencyFund: true,
+          contributions: [{ amount: 3000 }],
+        }),
+        reserveStage: 3,
+      },
+    ])
+
+    const { input } = await gatherPlanInput(USER_ID, MONTH)
+
+    expect(input.reserve).toMatchObject({ monthlyContribution: 750, remaining: 6000 })
   })
 })

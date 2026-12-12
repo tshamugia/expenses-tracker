@@ -39,6 +39,8 @@ export interface CreateDebtInput {
   // exactly one of the two must be provided
   termMonths?: number
   monthlyPayment?: number
+  /** A loan the user already had before adding it here (not new debt this month). */
+  preExisting?: boolean
 }
 
 export interface UpdateDebtInput {
@@ -118,4 +120,6 @@ export interface PrepaymentSimulation {
   newEndDate: Date
   currentEndDate: Date | null
   currency: string
+  /** Set by apply: a lump sum ≥ the remaining principal closed the debt. */
+  paidOff?: boolean
 }

@@ -1,8 +1,9 @@
-'use server'
-
 /**
  * Web Push Service
  * Sends browser push notifications to a user's subscribed devices.
+ *
+ * Server-only module (not a 'use server' file, which would expose its exports
+ * as public Server Actions).
  *
  * Best-effort, like the email service: if VAPID keys are missing or the user
  * has push disabled / no subscriptions, this is a no-op and never throws into

@@ -140,7 +140,12 @@ export function GoalDetailClient({ detail }: GoalDetailClientProps) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => setMovementMode('contribute')} className="gap-1">
+          <Button
+            onClick={() => setMovementMode('contribute')}
+            className="gap-1"
+            // The server refuses contributions to archived / not yet approved goals
+            disabled={goal.status === 'ARCHIVED' || goal.status === 'PROPOSED'}
+          >
             <Plus className="h-4 w-4" />
             {tg('contribute')}
           </Button>

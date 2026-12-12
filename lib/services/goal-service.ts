@@ -171,9 +171,22 @@ export async function updateGoalForUser(
     return fail('Invalid target date')
   }
 
+  // A new target can move the goal across the line: re-derive ACTIVE/ACHIEVED
+  // from what's saved (a raised target re-opens an achieved goal). Other
+  // statuses (proposed, archived) are left alone.
+  let status: 'ACTIVE' | 'ACHIEVED' | undefined
+  if (
+    input.targetAmount !== undefined &&
+    (existing.status === 'ACTIVE' || existing.status === 'ACHIEVED')
+  ) {
+    const saved = await sumSaved(id)
+    status = saved >= roundMoney(input.targetAmount) ? 'ACHIEVED' : 'ACTIVE'
+  }
+
   const goal = await prisma.goal.update({
     where: { id },
     data: {
+      status,
       name: input.name?.trim(),
       targetAmount: input.targetAmount !== undefined ? roundMoney(input.targetAmount) : undefined,
       targetDate: input.targetDate !== undefined ? input.targetDate : undefined,
@@ -299,6 +312,8 @@ export async function contributeToGoalForUser(
 
   const goal = await prisma.goal.findFirst({ where: { id: goalId, userId } })
   if (!goal) return fail('Goal not found or access denied')
+  if (goal.status === 'ARCHIVED') return fail('Archived goals do not accept contributions')
+  if (goal.status === 'PROPOSED') return fail('Approve the goal before contributing to it')
 
   const amount = roundMoney(input.amount)
   const date = input.date ?? now
@@ -357,6 +372,8 @@ export async function contributeToGoalForUser(
  * Withdraw from a goal: a deliberate action requiring a reason. Records a
  * negative GoalContribution and mirrors it into the ledger as INCOME (money
  * returned to spendable) — atomic. Cannot exceed the amount saved.
+ * The mirrored INCOME is not earned income: income actuals, the income
+ * forecast and the windfall check leave it out (see goal-withdrawals.ts).
  * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
  */
 export async function withdrawFromGoalForUser(
