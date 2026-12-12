@@ -32,7 +32,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
     try {
       const result = await updateUserProfile({
         name: formData.name || null,
-        image: formData.image || null,
+        // Send the avatar only when it changed, not the stored one back again
+        ...(formData.image !== (user.image || '') && {
+          image: formData.image || null,
+        }),
       })
 
       if (result.success) {

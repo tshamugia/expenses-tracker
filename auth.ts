@@ -3,6 +3,7 @@ import { PrismaAdapter } from '@auth/prisma-adapter'
 import { authConfig } from './auth.config'
 import prisma from '@/lib/db/prisma'
 import { isSessionStale } from '@/lib/services/account-security'
+import { avatarSessionUrl } from '@/lib/utils/avatar'
 
 const sessionUserSelect = {
   id: true,
@@ -11,6 +12,7 @@ const sessionUserSelect = {
   image: true,
   hasSetPassword: true,
   passwordChangedAt: true,
+  updatedAt: true,
 } as const
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -46,7 +48,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       token.id = dbUser.id
       token.email = dbUser.email
       token.name = dbUser.name
-      token.picture = dbUser.image
+      // Never put a stored data-URL avatar into the cookie-backed token
+      token.picture = avatarSessionUrl(dbUser.image, dbUser.updatedAt)
       token.hasSetPassword = dbUser.hasSetPassword
 
       if (account) {

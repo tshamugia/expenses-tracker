@@ -2,9 +2,13 @@
 
 import { useState, useRef } from 'react'
 import Image from 'next/image'
-import { Camera, X, Upload } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { toast } from 'sonner'
+import { Camera, X, Upload, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { MAX_AVATAR_SOURCE_BYTES } from '@/lib/utils/avatar'
+import { resizeAvatarFile } from '@/lib/utils/resize-avatar'
 
 interface AvatarUploadProps {
   currentImage?: string | null
@@ -21,40 +25,51 @@ export function AvatarUpload({
 }: AvatarUploadProps) {
   const [preview, setPreview] = useState<string | null>(currentImage || null)
   const [isHovering, setIsHovering] = useState(false)
+  const [isProcessing, setIsProcessing] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const t = useTranslations('AvatarUpload')
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const resetInput = () => {
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
 
     // Validate file type
     if (!file.type.startsWith('image/')) {
-      alert('Please select an image file')
+      toast.error(t('errorNotImage'))
+      resetInput()
       return
     }
 
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Image size must be less than 5MB')
+    // The photo is resized below, so only refuse what is too big to read
+    if (file.size > MAX_AVATAR_SOURCE_BYTES) {
+      toast.error(t('errorSourceTooLarge'))
+      resetInput()
       return
     }
 
-    // Create preview
-    const reader = new FileReader()
-    reader.onloadend = () => {
-      const result = reader.result as string
+    // Shrink to a small square before it is sent: the full photo would be
+    // over the Server Action body limit and is far bigger than an avatar needs
+    setIsProcessing(true)
+    try {
+      const result = await resizeAvatarFile(file)
       setPreview(result)
       onImageChange(result)
+    } catch {
+      toast.error(t('errorUnreadable'))
+      resetInput()
+    } finally {
+      setIsProcessing(false)
     }
-    reader.readAsDataURL(file)
   }
 
   const handleDelete = () => {
     setPreview(null)
     onImageDelete()
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
+    resetInput()
   }
 
   const handleClick = () => {
@@ -80,7 +95,7 @@ export function AvatarUpload({
           {displayImage ? (
             <Image
               src={displayImage}
-              alt="Profile avatar"
+              alt={t('alt')}
               fill
               className="object-cover"
             />
@@ -90,9 +105,13 @@ export function AvatarUpload({
             </div>
           )}
 
-          {isHovering && (
+          {(isHovering || isProcessing) && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-              <Upload className="h-8 w-8 text-white" />
+              {isProcessing ? (
+                <Loader2 className="h-8 w-8 animate-spin text-white" />
+              ) : (
+                <Upload className="h-8 w-8 text-white" />
+              )}
             </div>
           )}
         </div>
@@ -103,6 +122,8 @@ export function AvatarUpload({
           variant="outline"
           className="absolute -bottom-2 -right-2 h-10 w-10 rounded-full bg-background shadow-md"
           onClick={handleClick}
+          disabled={isProcessing}
+          aria-label={t('upload')}
         >
           <Camera className="h-5 w-5" />
         </Button>
@@ -114,6 +135,8 @@ export function AvatarUpload({
             variant="destructive"
             className="absolute -top-2 -right-2 h-8 w-8 rounded-full shadow-md"
             onClick={handleDelete}
+            disabled={isProcessing}
+            aria-label={t('remove')}
           >
             <X className="h-4 w-4" />
           </Button>
@@ -126,15 +149,14 @@ export function AvatarUpload({
         accept="image/*"
         className="hidden"
         onChange={handleFileChange}
+        data-testid="avatar-file-input"
       />
 
       <div className="text-center">
         <p className="text-sm text-muted-foreground">
-          Click the camera icon to upload
+          {isProcessing ? t('processing') : t('hint')}
         </p>
-        <p className="text-xs text-muted-foreground">
-          PNG, JPG or WEBP (max 5MB)
-        </p>
+        <p className="text-xs text-muted-foreground">{t('formats')}</p>
       </div>
     </div>
   )

@@ -77,3 +77,24 @@ describe('jwt callback', () => {
     expect(token).toMatchObject({ email: 'new@example.com', name: 'New' })
   })
 })
+
+describe('jwt callback — avatar', () => {
+  const UPDATED_AT = new Date('2026-12-10T08:00:00.000Z')
+
+  it('keeps a stored data-URL avatar out of the token (short versioned URL instead)', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...dbUser(null),
+      image: `data:image/webp;base64,${'A'.repeat(40_000)}`,
+      updatedAt: UPDATED_AT,
+    })
+    const token = await jwt({ token: { id: 'user-1' } })
+    expect(token?.picture).toBe(`/api/user/avatar?v=${UPDATED_AT.getTime()}`)
+  })
+
+  it('keeps an OAuth provider avatar URL as it is', async () => {
+    const url = 'https://lh3.googleusercontent.com/a/photo'
+    mockPrisma.user.findUnique.mockResolvedValue({ ...dbUser(null), image: url, updatedAt: UPDATED_AT })
+    const token = await jwt({ token: { id: 'user-1' } })
+    expect(token?.picture).toBe(url)
+  })
+})
