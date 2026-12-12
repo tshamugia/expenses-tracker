@@ -142,7 +142,7 @@ export function ExpenseForm({
           category: initialData.category || '',
           icon: initialData.icon ?? null,
           date: formattedDate,
-          notes: '',
+          notes: initialData.description ?? '',
           paymentCardId: initialData.paymentCard?.id || 'none',
           recurrence: recurrenceFromRule(initialData.recurrenceRule),
         })
