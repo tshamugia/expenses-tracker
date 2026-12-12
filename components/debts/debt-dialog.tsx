@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -45,6 +46,7 @@ export interface DebtFormData {
   firstPaymentDate: Date
   termMonths?: number
   monthlyPayment?: number
+  preExisting?: boolean
 }
 
 interface DebtDialogProps {
@@ -85,6 +87,7 @@ function DebtForm({
   const [mode, setMode] = useState<Mode>('term')
   const [term, setTerm] = useState(debt ? String(debt.termMonths) : '')
   const [payment, setPayment] = useState('')
+  const [preExisting, setPreExisting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Live amortization preview (create mode only)
@@ -161,6 +164,7 @@ function DebtForm({
         currency,
         firstPaymentDate: first,
         termMonths: tm,
+        preExisting,
       })
     }
 
@@ -175,6 +179,7 @@ function DebtForm({
       currency,
       firstPaymentDate: first,
       monthlyPayment: pay,
+      preExisting,
     })
   }
 
@@ -219,6 +224,21 @@ function DebtForm({
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
+            <div>
+              <Label htmlFor="debt-pre-existing" className="font-medium">
+                {t('preExistingLabel')}
+              </Label>
+              <p className="text-xs text-muted-foreground">{t('preExistingHint')}</p>
+            </div>
+            <Switch
+              id="debt-pre-existing"
+              checked={preExisting}
+              onCheckedChange={setPreExisting}
+              aria-label={t('preExistingLabel')}
+            />
           </div>
 
           <div className="space-y-1.5">

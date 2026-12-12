@@ -676,6 +676,7 @@ export interface McpCreateDebtInput {
   firstPaymentDate: Date
   termMonths?: number
   monthlyPayment?: number
+  preExisting?: boolean
 }
 
 export function mcpCreateDebt(
