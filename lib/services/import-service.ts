@@ -3,19 +3,23 @@
  * revalidation. The Server Actions in lib/actions/import-actions.ts wrap it.
  *
  * Pipeline: file → table of cells → column mapping → statement lines with
- * stable external ids → dedup → ImportBatch + ImportRows. Lines go to a
- * review queue; the user confirms (→ Transaction with entrySource IMPORT),
- * edits, links to a transaction they already entered, or ignores each one.
+ * stable external ids → dedup → categorisation rules → ImportBatch +
+ * ImportRows. An expense a learnt rule recognises enters the ledger at once
+ * (AUTO_CATEGORIZED); the rest go to a review queue, where the user confirms
+ * (→ Transaction with entrySource IMPORT, and the rule is learnt), edits,
+ * links to a transaction they already entered, or ignores each one.
  * A whole batch can be undone: the transactions it created are deleted and
  * links it made are cleared.
  */
 
+import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db/prisma'
 import { ACCRUAL_KEY_PREFIX } from '@/lib/services/income-accrual'
 import { fail, ok, OutcomeError, type Outcome } from '@/lib/services/outcome'
 import { SUPPORTED_CURRENCIES } from '@/lib/services/quick-add'
 import { getDefaultCurrency } from '@/lib/services/spend-status-service'
+import { categorize, normalizePattern } from '@/lib/services/statement-import/categorizer'
 import { findDuplicates, POSSIBLE_DUPLICATE_DAYS } from '@/lib/services/statement-import/dedup'
 import {
   guessMapping,
@@ -31,9 +35,11 @@ import {
   type ReadOutcome,
 } from '@/lib/services/statement-import/parser'
 import type {
+  CategoryRuleItem,
   ImportBatchDetail,
   ImportBatchListItem,
   ImportSummary,
+  RecategorizeRowInput,
   ReviewRowInput,
   StatementPreview,
   UndoImportResult,
@@ -97,9 +103,10 @@ export interface ImportStatementInput {
 }
 
 /**
- * Parse, dedupe and store a statement as one batch. Nothing reaches the
- * ledger yet: new lines wait in the review queue, known lines are recorded
- * as DUPLICATE so the batch shows what was skipped.
+ * Parse, dedupe, categorise and store a statement as one batch, atomically.
+ * Expenses a learnt rule recognises become Transactions right away; other new
+ * lines wait in the review queue; known lines are recorded as DUPLICATE so
+ * the batch shows what was skipped.
  */
 export async function importStatementForUser(
   userId: string,
@@ -171,8 +178,26 @@ export async function importStatementForUser(
     candidates.map((c) => ({ ...c, amount: Number(c.amount) }))
   )
 
-  const duplicateRows = results.filter((r) => r.status === 'DUPLICATE').length
-  const reviewRows = rows.length - duplicateRows
+  // Learnt rules categorise new expenses. A line that may repeat a manual
+  // entry always goes to review, so a rule never books a double.
+  const rules = await prisma.categoryRule.findMany({ where: { userId } })
+  const plans = rows.map((row, i) => {
+    const result = results[i]
+    if (result.status === 'DUPLICATE') return { status: 'DUPLICATE' as const, row }
+    const match =
+      row.amount < 0 && !result.possibleDuplicateId ? categorize(row.description, rules) : null
+    if (match) {
+      return { status: 'AUTO_CATEGORIZED' as const, row, match, transactionId: randomUUID() }
+    }
+    return { status: 'NEEDS_REVIEW' as const, row, possibleDuplicateId: result.possibleDuplicateId }
+  })
+
+  const duplicateRows = plans.filter((p) => p.status === 'DUPLICATE').length
+  const autoPlans = plans.filter((p) => p.status === 'AUTO_CATEGORIZED')
+  const autoRows = autoPlans.length
+  const reviewRows = rows.length - duplicateRows - autoRows
+  const hitsByRule = new Map<string, number>()
+  for (const p of autoPlans) hitsByRule.set(p.match.ruleId, (hitsByRule.get(p.match.ruleId) ?? 0) + 1)
 
   const batch = await prisma.$transaction(async (tx) => {
     const created = await tx.importBatch.create({
@@ -182,26 +207,47 @@ export async function importStatementForUser(
         fileName: cleanFileName(input.fileName),
         status: reviewRows > 0 ? 'REVIEW_NEEDED' : 'COMPLETED',
         totalRows: rows.length,
-        autoRows: 0,
+        autoRows,
         reviewRows,
         duplicateRows,
         skippedRows: skipped.length,
       },
     })
+    if (autoPlans.length > 0) {
+      await tx.transaction.createMany({
+        data: autoPlans.map((p) => ({
+          id: p.transactionId,
+          userId,
+          type: 'EXPENSE' as const,
+          amount: Math.abs(p.row.amount),
+          currency: p.row.currency,
+          date: p.row.date,
+          categoryId: p.match.categoryId,
+          description: p.row.description,
+          entrySource: 'IMPORT' as const,
+          externalId: p.row.externalId,
+        })),
+      })
+      for (const [ruleId, hits] of hitsByRule) {
+        await tx.categoryRule.update({ where: { id: ruleId }, data: { hitCount: { increment: hits } } })
+      }
+    }
     await tx.importRow.createMany({
-      data: rows.map((row, i) => {
-        const result = results[i]
-        return {
-          batchId: created.id,
-          externalId: row.externalId,
-          date: row.date,
-          amount: row.amount,
-          currency: row.currency,
-          description: row.description,
-          status: result.status === 'DUPLICATE' ? 'DUPLICATE' : 'NEEDS_REVIEW',
-          possibleDuplicateId: result.status === 'NEW' ? result.possibleDuplicateId : null,
-        }
-      }),
+      data: plans.map((p) => ({
+        batchId: created.id,
+        externalId: p.row.externalId,
+        date: p.row.date,
+        amount: p.row.amount,
+        currency: p.row.currency,
+        description: p.row.description,
+        status: p.status,
+        possibleDuplicateId: p.status === 'NEEDS_REVIEW' ? p.possibleDuplicateId : null,
+        ...(p.status === 'AUTO_CATEGORIZED' && {
+          categoryId: p.match.categoryId,
+          matchedRuleId: p.match.ruleId,
+          transactionId: p.transactionId,
+        }),
+      })),
     })
     return created
   })
@@ -209,7 +255,7 @@ export async function importStatementForUser(
   return ok({
     batchId: batch.id,
     totalRows: rows.length,
-    autoRows: 0,
+    autoRows,
     reviewRows,
     duplicateRows,
     skippedRows: skipped.length,
@@ -284,7 +330,10 @@ export async function getImportBatchForUser(
   const duplicateIds = [
     ...new Set(batch.rows.map((r) => r.possibleDuplicateId).filter((id): id is string => !!id)),
   ]
-  const [possibleDuplicates, categories, incomeSources] = await Promise.all([
+  const ruleIds = [
+    ...new Set(batch.rows.map((r) => r.matchedRuleId).filter((id): id is string => !!id)),
+  ]
+  const [possibleDuplicates, categories, incomeSources, matchedRules] = await Promise.all([
     prisma.transaction.findMany({
       where: { id: { in: duplicateIds }, userId },
       include: { category: { select: { categoryName: true } } },
@@ -299,7 +348,12 @@ export async function getImportBatchForUser(
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
+    prisma.categoryRule.findMany({
+      where: { id: { in: ruleIds }, userId },
+      select: { id: true, pattern: true },
+    }),
   ])
+  const rulePattern = new Map(matchedRules.map((r) => [r.id, r.pattern]))
   const duplicateById = new Map(possibleDuplicates.map((t) => [t.id, t]))
 
   const counts: StatusCounts = {}
@@ -318,6 +372,7 @@ export async function getImportBatchForUser(
         status: r.status,
         categoryId: r.categoryId,
         transactionId: r.transactionId,
+        matchedRulePattern: r.matchedRuleId ? (rulePattern.get(r.matchedRuleId) ?? null) : null,
         possibleDuplicate: dup
           ? {
               id: dup.id,
@@ -365,11 +420,31 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
 }
 
+const PATTERN_TOO_SHORT = 'The rule needs at least 3 characters'
+
+/**
+ * Remember "descriptions containing `pattern` go to `categoryId`". An
+ * existing rule with the same pattern is re-pointed (the user corrected it).
+ * Learning is best-effort: losing a race to an identical rule is fine.
+ */
+async function learnRule(userId: string, pattern: string, categoryId: string): Promise<void> {
+  try {
+    await prisma.categoryRule.upsert({
+      where: { userId_pattern: { userId, pattern } },
+      create: { userId, pattern, categoryId },
+      update: { categoryId },
+    })
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error
+  }
+}
+
 /**
  * Resolve one row of the review queue:
  * - confirm: create the Transaction (entrySource IMPORT, externalId from the
  *   row), optionally with an edited description/date. Expenses need a
- *   category; income may name a variable income source.
+ *   category; income may name a variable income source. With `learnRule`, an
+ *   expense also teaches a rule (pattern → category) for later imports.
  * - ignore: drop the row (it stays ignored on later imports).
  * - link: the user already entered this payment — no new transaction; the
  *   row points at theirs, which also gets the row's externalId (unless it
@@ -440,6 +515,8 @@ export async function reviewImportRowForUser(
     }
     if (input.date !== undefined && isNaN(input.date.getTime())) return fail('Invalid date')
     const description = (input.description?.trim() || row.description).slice(0, 500)
+    const pattern = type === 'EXPENSE' && input.learnRule ? normalizePattern(input.learnRule.pattern) : null
+    if (type === 'EXPENSE' && input.learnRule && !pattern) return fail(PATTERN_TOO_SHORT)
 
     const transaction = await prisma.$transaction(async (tx) => {
       await claimRow(tx, row.id, { status: 'CONFIRMED', categoryId })
@@ -461,6 +538,7 @@ export async function reviewImportRowForUser(
       await refreshBatchStatus(tx, row.batchId)
       return created
     })
+    if (pattern && categoryId) await learnRule(userId, pattern, categoryId)
     return ok({ transactionId: transaction.id })
   } catch (error) {
     if (error instanceof OutcomeError) return fail(error.message)
@@ -536,4 +614,93 @@ export async function undoImportBatchForUser(
   })
 
   return ok({ deletedTransactions: createdIds.length, unlinkedTransactions: linkedIds.length })
+}
+
+/**
+ * Change the category of an imported expense that is already in the ledger
+ * (auto-categorised by a rule, or confirmed earlier). With `learnRule` the
+ * correction is remembered: the pattern's rule is created or re-pointed, so
+ * the next import of the same merchant lands in the new category.
+ */
+export async function recategorizeImportRowForUser(
+  userId: string,
+  rowId: string,
+  input: RecategorizeRowInput
+): Promise<Outcome<void>> {
+  const row = await prisma.importRow.findFirst({ where: { id: rowId, batch: { userId } } })
+  if (!row) return fail('Import row not found or access denied')
+  if (!row.transactionId || (row.status !== 'AUTO_CATEGORIZED' && row.status !== 'CONFIRMED')) {
+    return fail('Only an imported expense in the ledger can be re-categorised')
+  }
+  const transaction = await prisma.transaction.findFirst({
+    where: { id: row.transactionId, userId },
+  })
+  if (!transaction || transaction.entrySource !== 'IMPORT' || transaction.type !== 'EXPENSE') {
+    return fail('Only an imported expense in the ledger can be re-categorised')
+  }
+  const category = await prisma.category.findFirst({ where: { id: input.categoryId, userId } })
+  if (!category) return fail('Category not found or access denied')
+  const pattern = input.learnRule ? normalizePattern(input.learnRule.pattern) : null
+  if (input.learnRule && !pattern) return fail(PATTERN_TOO_SHORT)
+
+  await prisma.$transaction(async (tx) => {
+    await tx.transaction.update({ where: { id: transaction.id }, data: { categoryId: category.id } })
+    await tx.importRow.update({ where: { id: row.id }, data: { categoryId: category.id } })
+  })
+  if (pattern) await learnRule(userId, pattern, category.id)
+  return ok(undefined)
+}
+
+/** The user's learnt rules, most used first. */
+export async function getCategoryRulesForUser(userId: string): Promise<CategoryRuleItem[]> {
+  const rules = await prisma.categoryRule.findMany({
+    where: { userId },
+    include: { category: { select: { categoryName: true, color: true } } },
+    orderBy: [{ hitCount: 'desc' }, { pattern: 'asc' }],
+  })
+  return rules.map((r) => ({
+    id: r.id,
+    pattern: r.pattern,
+    categoryId: r.categoryId,
+    categoryName: r.category.categoryName,
+    categoryColor: r.category.color,
+    hitCount: r.hitCount,
+    updatedAt: r.updatedAt,
+  }))
+}
+
+/** Edit a rule's pattern and/or category. */
+export async function updateCategoryRuleForUser(
+  userId: string,
+  id: string,
+  input: { pattern?: string; categoryId?: string }
+): Promise<Outcome<void>> {
+  const rule = await prisma.categoryRule.findFirst({ where: { id, userId } })
+  if (!rule) return fail('Rule not found or access denied')
+  let pattern: string | undefined
+  if (input.pattern !== undefined) {
+    pattern = normalizePattern(input.pattern) ?? undefined
+    if (!pattern) return fail(PATTERN_TOO_SHORT)
+  }
+  if (input.categoryId !== undefined) {
+    const category = await prisma.category.findFirst({ where: { id: input.categoryId, userId } })
+    if (!category) return fail('Category not found or access denied')
+  }
+  try {
+    await prisma.categoryRule.update({
+      where: { id: rule.id },
+      data: { pattern, categoryId: input.categoryId },
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) return fail('A rule with this pattern already exists')
+    throw error
+  }
+  return ok(undefined)
+}
+
+/** Forget a rule; rows it categorised keep their category. */
+export async function deleteCategoryRuleForUser(userId: string, id: string): Promise<Outcome<void>> {
+  const { count } = await prisma.categoryRule.deleteMany({ where: { id, userId } })
+  if (count === 0) return fail('Rule not found or access denied')
+  return ok(undefined)
 }
