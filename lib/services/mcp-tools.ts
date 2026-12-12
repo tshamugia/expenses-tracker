@@ -311,7 +311,9 @@ export function registerExtrackerTools(server: McpServer): void {
         nextDueDate: ISO_DATE.optional(),
         isRecurring: z.boolean().optional(),
         recurrenceRule: z.string().max(120).optional(),
-        paymentCardId: UUID.optional(),
+        paymentCardId: UUID.nullable()
+          .optional()
+          .describe('Card the bill is paid with (see list_payment_cards). Omit to keep the current card, null to unlink it.'),
       }),
       readOnly: false,
     },

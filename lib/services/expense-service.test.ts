@@ -164,6 +164,34 @@ describe('payment card ownership', () => {
     expect(mockPrisma.expense.update).not.toHaveBeenCalled()
   })
 
+  it('updateExpenseForUser keeps the linked card when paymentCardId is omitted', async () => {
+    mockPrisma.expense.update.mockResolvedValue({ ...EXPENSE, paymentCardId: 'card-1', payments: [] })
+
+    const result = await updateExpenseForUser(USER_ID, 'exp-1', { title: 'Rent' })
+
+    expect(result.success).toBe(true)
+    const { data } = mockPrisma.expense.update.mock.calls[0][0]
+    expect(data.paymentCardId).toBeUndefined()
+    expect(mockPrisma.paymentCard.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('updateExpenseForUser unlinks the card when paymentCardId is null', async () => {
+    mockPrisma.expense.update.mockResolvedValue({ ...EXPENSE, paymentCardId: null, payments: [] })
+
+    await updateExpenseForUser(USER_ID, 'exp-1', { paymentCardId: null })
+
+    expect(mockPrisma.expense.update.mock.calls[0][0].data.paymentCardId).toBeNull()
+  })
+
+  it('updateExpenseForUser links an owned card', async () => {
+    mockPrisma.paymentCard.findFirst.mockResolvedValue({ id: 'card-2' })
+    mockPrisma.expense.update.mockResolvedValue({ ...EXPENSE, paymentCardId: 'card-2', payments: [] })
+
+    await updateExpenseForUser(USER_ID, 'exp-1', { paymentCardId: 'card-2' })
+
+    expect(mockPrisma.expense.update.mock.calls[0][0].data.paymentCardId).toBe('card-2')
+  })
+
   it('createExpenseForUser writes the given user, not one from the input', async () => {
     mockPrisma.expense.create.mockResolvedValue({ id: 'exp-2' })
     mockPrisma.expense.findUnique.mockResolvedValue({ ...EXPENSE, id: 'exp-2', payments: [] })

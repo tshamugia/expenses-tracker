@@ -289,7 +289,8 @@ export interface UpdateExpenseInput {
   description?: string
   category?: string
   icon?: string | null
-  paymentCardId?: string
+  /** undefined = leave the linked card unchanged, null (or '') = unlink it */
+  paymentCardId?: string | null
   isRecurring?: boolean
   recurrenceRule?: string
   startDate?: Date
@@ -452,7 +453,9 @@ export async function updateExpenseForUser(
         category: input.category,
         // undefined = leave unchanged, null = clear the icon
         icon: input.icon,
-        paymentCardId: input.paymentCardId || null,
+        // undefined = leave the linked card unchanged, null/'' = unlink it
+        paymentCardId:
+          input.paymentCardId === undefined ? undefined : input.paymentCardId || null,
         isRecurring: input.isRecurring,
         // Clear the stored rule when recurrence is explicitly turned off
         recurrenceRule:
