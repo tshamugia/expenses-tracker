@@ -96,8 +96,13 @@ self.addEventListener('push', (event) => {
     body: payload.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
-    tag: payload.tag,
     data: { url: payload.url || '/dashboard' },
+  }
+  // A tagged reminder replaces the earlier one with the same tag (e.g. the
+  // same payment) instead of stacking, and still alerts the user again.
+  if (payload.tag) {
+    options.tag = payload.tag
+    options.renotify = true
   }
 
   event.waitUntil(self.registration.showNotification(title, options))
