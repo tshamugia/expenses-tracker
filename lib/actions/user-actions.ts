@@ -19,6 +19,8 @@ import { checkRateLimit } from '@/lib/utils/rate-limit'
 import { RATE_LIMIT_CHANGE_PASSWORD } from '@/lib/constants/app-config'
 import { applyPasswordChange } from '@/lib/services/account-security'
 import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
+import { getServerTranslator } from '@/i18n/server-translator'
+import { validateAvatarDataUrl } from '@/lib/utils/avatar'
 import type {
   UserProfile,
   UpdateProfileInput,
@@ -97,12 +99,37 @@ export async function updateUserProfile(
   try {
     const userId = await getCurrentUserId()
 
+    // A new avatar must be a small raster data URL (the browser resizes it
+    // before upload). Any other string is only accepted when it is the image
+    // already stored (e.g. an OAuth provider's URL sent back unchanged).
+    let image = input.image
+    if (typeof image === 'string' && image !== '') {
+      const check = validateAvatarDataUrl(image)
+      if (check !== 'ok') {
+        const current = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { image: true },
+        })
+        if (current?.image === image) {
+          image = undefined // unchanged: nothing to write
+        } else {
+          const t = await getServerTranslator('AvatarUpload')
+          return {
+            success: false,
+            error: check === 'too-large' ? t('errorTooLarge') : t('errorInvalid'),
+          }
+        }
+      }
+    } else if (image === '') {
+      image = null
+    }
+
     // Update user
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: {
         ...(input.name !== undefined && { name: input.name }),
-        ...(input.image !== undefined && { image: input.image }),
+        ...(image !== undefined && { image }),
       },
       select: {
         id: true,
