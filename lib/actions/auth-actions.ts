@@ -9,6 +9,8 @@ import { validatePassword } from '@/lib/utils/password-validation'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
 import { generateSixDigitCode } from '@/lib/utils/token'
 import { sendVerificationEmail } from '@/lib/services/email'
+import { applyPasswordChange } from '@/lib/services/account-security'
+import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
 import {
   EMAIL_VERIFICATION_TOKEN_EXPIRY_MINUTES,
   RATE_LIMIT_LOGIN,
@@ -37,7 +39,7 @@ export async function setUserPassword(
 
     const current = await prisma.user.findUnique({
       where: { id: userId },
-      select: { hasSetPassword: true, password: true },
+      select: { email: true, hasSetPassword: true, password: true },
     })
     if (!current) {
       return { success: false, error: 'Unauthorized' }
@@ -58,14 +60,12 @@ export async function setUserPassword(
     // Hash password
     const hashedPassword = await hash(password, 12)
 
-    // Update user with password
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        password: hashedPassword,
-        hasSetPassword: true,
-      },
+    // Update user with password; other sessions and MCP tokens are ended
+    await applyPasswordChange(userId, {
+      password: hashedPassword,
+      hasSetPassword: true,
     })
+    await reissueSessionAfterPasswordChange(current.email, password)
 
     revalidatePath('/profile')
     revalidatePath('/dashboard')

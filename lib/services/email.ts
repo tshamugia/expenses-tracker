@@ -53,6 +53,8 @@ export interface SendVerificationEmailParams {
   email: string
   code: string
   userName?: string
+  /** 'signup' (default) activates a new account; 'email-change' confirms a new address. */
+  purpose?: 'signup' | 'email-change'
 }
 
 export interface SendPaymentReminderEmailParams {
@@ -184,7 +186,15 @@ export async function sendVerificationEmail({
   email,
   code,
   userName,
+  purpose = 'signup',
 }: SendVerificationEmailParams): Promise<{ success: boolean; error?: string }> {
+  const isEmailChange = purpose === 'email-change'
+  const intro = isEmailChange
+    ? 'You asked to use this address for your ExtraTracker account. Enter the code below to confirm the change:'
+    : 'Welcome to ExtraTracker! Please confirm your email address using the code below to activate your account:'
+  const ignoreNote = isEmailChange
+    ? "If you didn't ask for this, you can safely ignore this email; nothing will change."
+    : "If you didn't create an ExtraTracker account, you can safely ignore this email."
   try {
     // If no API key configured, log to console (development fallback)
     if (!process.env.RESEND_API_KEY) {
@@ -230,7 +240,7 @@ export async function sendVerificationEmail({
                           Hi ${userName || 'there'},
                         </p>
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          Welcome to ExtraTracker! Please confirm your email address using the code below to activate your account:
+                          ${intro}
                         </p>
 
                         <!-- Verification Code -->
@@ -249,7 +259,7 @@ export async function sendVerificationEmail({
                         </p>
 
                         <p style="margin: 0 0 20px; color: #6b7280; font-size: 14px; line-height: 20px;">
-                          If you didn't create an ExtraTracker account, you can safely ignore this email.
+                          ${ignoreNote}
                         </p>
                       </td>
                     </tr>

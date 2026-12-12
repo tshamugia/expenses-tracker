@@ -14,6 +14,11 @@ import prisma from '@/lib/db/prisma'
 import { getAuthUserId } from '@/lib/auth/get-session'
 import { getMainCurrencyRates } from '@/lib/services/currency'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
+import { validatePassword } from '@/lib/utils/password-validation'
+import { checkRateLimit } from '@/lib/utils/rate-limit'
+import { RATE_LIMIT_CHANGE_PASSWORD } from '@/lib/constants/app-config'
+import { applyPasswordChange } from '@/lib/services/account-security'
+import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
 import type {
   UserProfile,
   UpdateProfileInput,
@@ -82,7 +87,9 @@ export async function getUserProfile(): Promise<ActionResult<UserProfile>> {
 }
 
 /**
- * Update user profile (name, email, avatar)
+ * Update user profile (name, avatar).
+ * The email is not editable here: changing it goes through
+ * requestEmailChange / confirmEmailChange, which verify the new address first.
  */
 export async function updateUserProfile(
   input: UpdateProfileInput
@@ -90,38 +97,11 @@ export async function updateUserProfile(
   try {
     const userId = await getCurrentUserId()
 
-    // Validate input
-    if (input.email) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-      if (!emailRegex.test(input.email)) {
-        return {
-          success: false,
-          error: 'Invalid email format',
-        }
-      }
-
-      // Check if email is already taken by another user
-      const existingUser = await prisma.user.findFirst({
-        where: {
-          email: input.email,
-          NOT: { id: userId },
-        },
-      })
-
-      if (existingUser) {
-        return {
-          success: false,
-          error: 'Email is already in use',
-        }
-      }
-    }
-
     // Update user
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: {
         ...(input.name !== undefined && { name: input.name }),
-        ...(input.email !== undefined && { email: input.email }),
         ...(input.image !== undefined && { image: input.image }),
       },
       select: {
@@ -171,12 +151,21 @@ export async function setPassword(
   try {
     const userId = await getCurrentUserId()
 
+    // Shares the budget with changePassword so neither path allows
+    // unlimited guesses of the current password.
+    const rate = checkRateLimit(
+      `change-password:${userId}`,
+      RATE_LIMIT_CHANGE_PASSWORD.limit,
+      RATE_LIMIT_CHANGE_PASSWORD.windowMs
+    )
+    if (!rate.allowed) {
+      return { success: false, error: 'Too many attempts. Please try again later.' }
+    }
+
     // Validate new password
-    if (input.newPassword.length < 8) {
-      return {
-        success: false,
-        error: 'Password must be at least 8 characters long',
-      }
+    const validation = validatePassword(input.newPassword)
+    if (!validation.isValid) {
+      return { success: false, error: validation.error! }
     }
 
     // Validate confirm password
@@ -190,7 +179,7 @@ export async function setPassword(
     // Get user with current password
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { password: true },
+      select: { email: true, password: true },
     })
 
     if (!user) {
@@ -222,14 +211,12 @@ export async function setPassword(
     const { hash } = await import('bcryptjs')
     const hashedPassword = await hash(input.newPassword, 12)
 
-    // Update password
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        password: hashedPassword,
-        hasSetPassword: true,
-      },
+    // Update password; other sessions and MCP tokens are ended
+    await applyPasswordChange(userId, {
+      password: hashedPassword,
+      hasSetPassword: true,
     })
+    await reissueSessionAfterPasswordChange(user.email, input.newPassword)
 
     revalidatePath('/profile')
 
