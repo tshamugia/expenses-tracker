@@ -117,6 +117,7 @@ Set on the Railway **extracker** service (`railway variables --set '<KEY>=<VALUE
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from Google Cloud Console |
 | `CRON_SECRET` | `openssl rand -base64 32` |
 | `RESEND_API_KEY` | optional (console-logs emails if unset) |
+| `EMAIL_FROM` | sender on a Resend-verified domain, e.g. `ExtraTracker <noreply@your-domain>`; if unset falls back to `onboarding@resend.dev`, which only delivers to the Resend account owner |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | optional (`npx web-push generate-vapid-keys`) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | equals `VAPID_PUBLIC_KEY` (also a repo Variable for the build-arg) |
 | `MCP_TOKEN_PEPPER` | `openssl rand -base64 32` — hashes MCP personal access tokens (`docs/mcp-server.md`) |

@@ -16,13 +16,17 @@ import {
   getCurrencyContext,
   type CurrencyContext,
 } from '@/lib/services/spend-status-service'
+import { toMonthlyAmount } from '@/lib/services/recurrence-monthly'
 import { notifyReserveTargetChanged } from '@/lib/services/notification-service'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
 
 /**
  * Mandatory monthly expense in the user's default currency:
- * active recurring (fixed) Expenses + average monthly spend in FIXED categories
- * over the last 3 completed months.
+ * active recurring (fixed) Expenses, each normalised to its monthly cost by
+ * cadence, + average monthly spend in FIXED categories over the last 3
+ * completed months. Payments of those recurring Expenses (transactions with
+ * their `expenseId`) are left out of the category average so a bill is not
+ * counted twice (issue #24).
  */
 export async function computeMandatoryMonthly(
   userId: string,
@@ -45,7 +49,7 @@ export async function computeMandatoryMonthly(
   const [fixedExpenses, fixedCategories] = await Promise.all([
     prisma.expense.findMany({
       where: { userId, isRecurring: true },
-      select: { amount: true, currency: true },
+      select: { id: true, amount: true, currency: true, recurrenceRule: true },
     }),
     prisma.category.findMany({
       where: { userId, kind: 'FIXED' },
@@ -54,8 +58,13 @@ export async function computeMandatoryMonthly(
   ])
 
   const fixedExpensesMonthly = roundMoney(
-    fixedExpenses.reduce((sum, e) => sum + toDefault(Number(e.amount), e.currency), 0)
+    fixedExpenses.reduce(
+      (sum, e) =>
+        sum + toMonthlyAmount(toDefault(Number(e.amount), e.currency), e.recurrenceRule),
+      0
+    )
   )
+  const recurringExpenseIds = new Set(fixedExpenses.map((e) => e.id))
 
   let fixedCategorySpend3moAvg = 0
   if (fixedCategories.length > 0) {
@@ -66,12 +75,11 @@ export async function computeMandatoryMonthly(
         categoryId: { in: fixedCategories.map((c) => c.id) },
         date: { gte: windowStart, lte: windowEnd },
       },
-      select: { amount: true, currency: true },
+      select: { amount: true, currency: true, expenseId: true },
     })
-    const total = txns.reduce(
-      (sum, t) => sum + toDefault(Number(t.amount), t.currency),
-      0
-    )
+    const total = txns
+      .filter((t) => !(t.expenseId && recurringExpenseIds.has(t.expenseId)))
+      .reduce((sum, t) => sum + toDefault(Number(t.amount), t.currency), 0)
     fixedCategorySpend3moAvg = total / 3
   }
 

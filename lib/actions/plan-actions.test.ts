@@ -15,7 +15,7 @@ const { mockAuth, mockPrisma, mockGather, mockContext } = vi.hoisted(() => ({
     },
     planAllocation: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     monthClose: { create: vi.fn(), findMany: vi.fn() },
-    transaction: { findMany: vi.fn(), aggregate: vi.fn() },
+    transaction: { findMany: vi.fn() },
     category: { findMany: vi.fn() },
     goalContribution: { findMany: vi.fn() },
     debtScheduleItem: { findMany: vi.fn() },
@@ -55,10 +55,17 @@ const forecast = (total: number) => ({
   monthsOfHistory: 0,
 })
 
+// Income rows returned for the gatherMonthActuals INCOME query; every other
+// transaction query (expenses) sees an empty ledger.
+function incomeLedger(rows: { amount: number; currency: string }[]) {
+  mockPrisma.transaction.findMany.mockImplementation(
+    async (args?: { where?: { type?: string } }) => (args?.where?.type === 'INCOME' ? rows : [])
+  )
+}
+
 // Empty ledger for gatherMonthActuals-backed reads
 function emptyLedger() {
   mockPrisma.transaction.findMany.mockResolvedValue([])
-  mockPrisma.transaction.aggregate.mockResolvedValue({ _sum: { amount: null } })
   mockPrisma.category.findMany.mockResolvedValue([])
   mockPrisma.goalContribution.findMany.mockResolvedValue([])
   mockPrisma.debtScheduleItem.findMany.mockResolvedValue([])
@@ -211,7 +218,7 @@ describe('windfall recommendation', () => {
       ],
     })
     // Actual income 4300 → 300 excess over the 4000 forecast
-    mockPrisma.transaction.aggregate.mockResolvedValue({ _sum: { amount: 4300 } })
+    incomeLedger([{ amount: 4300, currency: 'GEL' }])
     mockPrisma.notificationPreference.findUnique.mockResolvedValue({
       windfallDebtPct: 50,
       windfallGoalsPct: 30,
@@ -244,7 +251,7 @@ describe('windfall recommendation', () => {
         { id: 'free', kind: 'FREE', refId: null, label: 'Free', planned: 2000, actual: null },
       ],
     })
-    mockPrisma.transaction.aggregate.mockResolvedValue({ _sum: { amount: 3800 } })
+    incomeLedger([{ amount: 3800, currency: 'GEL' }])
 
     const r = await getActivePlan('2026-09')
     expect(r.success).toBe(true)

@@ -94,17 +94,18 @@ export async function gatherMonthActuals(
       context.eurRate
     )
 
-  const [expenseTxs, incomeAgg, categories, goalContribs, debtItems, newDebts] =
+  const [expenseTxs, incomeTxs, categories, goalContribs, debtItems, newDebts] =
     await Promise.all([
       prisma.transaction.findMany({
         where: { userId, type: 'EXPENSE', date: { gte: monthStart, lte: monthEnd } },
         select: { id: true, amount: true, currency: true, categoryId: true, expenseId: true },
       }),
-      prisma.transaction.aggregate({
+      // Fetched row by row (not `aggregate`'s `_sum`) so each income can be
+      // converted to the default currency before summing — $2,000 + 500₾ must
+      // not become "2,500₾".
+      prisma.transaction.findMany({
         where: { userId, type: 'INCOME', date: { gte: monthStart, lte: monthEnd } },
-        _sum: { amount: true },
-        // aggregate can't convert currencies; income is summed raw then treated
-        // as default currency (matches the rest of the money model here)
+        select: { amount: true, currency: true },
       }),
       prisma.category.findMany({ where: { userId }, select: { id: true, kind: true } }),
       prisma.goalContribution.findMany({
@@ -175,13 +176,18 @@ export async function gatherMonthActuals(
     else goalsNet += amount
   }
 
+  const incomeTotal = incomeTxs.reduce(
+    (sum, tx) => sum + toDefault(Number(tx.amount), tx.currency),
+    0
+  )
+
   const newDebtPrincipal = newDebts.reduce(
     (sum, d) => sum + toDefault(Number(d.principal), d.currency),
     0
   )
 
   return {
-    incomeTotal: roundMoney(Number(incomeAgg._sum.amount ?? 0)),
+    incomeTotal: roundMoney(incomeTotal),
     spendByCategory,
     spendByExpense,
     debtPaidByDebt,
