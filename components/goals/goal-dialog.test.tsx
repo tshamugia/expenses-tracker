@@ -4,14 +4,20 @@ import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/messages/en.json'
 import { GoalDialog } from './goal-dialog'
+import { DefaultCurrencyProvider } from '@/components/providers/default-currency-provider'
 
 const onSubmit = vi.fn()
 const onOpenChange = vi.fn()
 
-function renderDialog() {
+function renderDialog(defaultCurrency?: 'GEL' | 'USD' | 'EUR') {
+  const dialog = <GoalDialog open onOpenChange={onOpenChange} onSubmit={onSubmit} />
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <GoalDialog open onOpenChange={onOpenChange} onSubmit={onSubmit} />
+      {defaultCurrency ? (
+        <DefaultCurrencyProvider currency={defaultCurrency}>{dialog}</DefaultCurrencyProvider>
+      ) : (
+        dialog
+      )}
     </NextIntlClientProvider>
   )
 }
@@ -63,5 +69,19 @@ describe('GoalDialog', () => {
       })
     )
     expect(onSubmit.mock.calls[0][0].targetDate).toBeInstanceOf(Date)
+  })
+
+  it("starts a new goal in the user's default currency", async () => {
+    const user = userEvent.setup()
+    renderDialog('EUR')
+
+    await user.type(screen.getByLabelText('Name'), 'Trip')
+    await user.type(screen.getByLabelText('Target amount'), '900')
+    fireEvent.change(screen.getByLabelText('Target date'), {
+      target: { value: '2030-12-01' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EUR' }))
   })
 })

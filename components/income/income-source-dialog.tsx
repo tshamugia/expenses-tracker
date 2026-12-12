@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { SerializedIncomeSource } from '@/types/income-types'
+import { useDefaultCurrency } from '@/components/providers/default-currency-provider'
 
 export interface IncomeSourceFormData {
   name: string
@@ -64,7 +65,8 @@ function IncomeSourceForm({
       ? String(source.expectedAmount)
       : ''
   )
-  const [currency, setCurrency] = useState(source?.currency ?? 'GEL')
+  const defaultCurrency = useDefaultCurrency()
+  const [currency, setCurrency] = useState<string>(source?.currency ?? defaultCurrency)
   const [day, setDay] = useState(source?.expectedDay ? String(source.expectedDay) : '')
   const [error, setError] = useState<string | null>(null)
 

@@ -1,14 +1,22 @@
 import { AppLayout } from '@/components/layout/app-layout'
+import { getUserSettings } from '@/lib/actions/settings-actions'
+import { FALLBACK_CURRENCY } from '@/components/providers/default-currency-provider'
 
 export const metadata = {
   title: 'Expense Tracker - Dashboard',
   description: 'Track your expenses and manage payments',
 }
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  return <AppLayout>{children}</AppLayout>
+  // The user's default currency pre-fills every create form (quick add,
+  // expenses, goals, income, debts).
+  const settings = await getUserSettings()
+  const defaultCurrency =
+    settings.success && settings.data ? settings.data.defaultCurrency : FALLBACK_CURRENCY
+
+  return <AppLayout defaultCurrency={defaultCurrency}>{children}</AppLayout>
 }

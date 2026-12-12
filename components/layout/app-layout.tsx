@@ -5,16 +5,19 @@ import Sidebar from './sidebar'
 import Header from './header'
 import { PasswordCheck } from '@/components/auth/password-check'
 import { QuickAddLauncher } from '@/components/transactions/quick-add-launcher'
+import { DefaultCurrencyProvider } from '@/components/providers/default-currency-provider'
+import type { Currency } from '@/lib/utils/currency-conversion'
 
 interface AppLayoutProps {
   children: React.ReactNode
+  defaultCurrency: Currency
 }
 
-export function AppLayout({ children }: AppLayoutProps) {
+export function AppLayout({ children, defaultCurrency }: AppLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
-    <>
+    <DefaultCurrencyProvider currency={defaultCurrency}>
       {/* Check if user needs to set password */}
       <PasswordCheck />
 
@@ -41,6 +44,6 @@ export function AppLayout({ children }: AppLayoutProps) {
           <QuickAddLauncher variant="fab" />
         </div>
       </div>
-    </>
+    </DefaultCurrencyProvider>
   )
 }

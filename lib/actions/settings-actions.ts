@@ -135,6 +135,10 @@ export async function updateUserSettings(
 
     revalidatePath('/settings')
     revalidatePath('/dashboard')
+    // The default currency is read in the private layout to pre-fill forms
+    if (input.defaultCurrency !== undefined) {
+      revalidatePath('/', 'layout')
+    }
 
     return {
       success: true,
