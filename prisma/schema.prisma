@@ -212,6 +212,12 @@ model IncomeSource {
   currency       String     @default("GEL")
   expectedDay    Int?       // day of month, for STABLE
   isActive       Boolean    @default(true)
+  // Start of the month in which the source last started accruing (created,
+  // resumed, or made STABLE). Stable income is accrued from this month on, so
+  // a resumed source doesn't back-fill its paused months and a new source gets
+  // this month's salary even if its day has passed. Null (older rows): accrue
+  // from createdAt.
+  accrueFrom     DateTime?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
