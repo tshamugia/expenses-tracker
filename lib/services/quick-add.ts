@@ -8,7 +8,11 @@ import prisma from '@/lib/db/prisma'
 import type { CategorySpendStatus } from '@/lib/services/category-spend'
 import { notifyCategoryLimitThreshold } from '@/lib/services/notification-service'
 import { computeSingleCategoryStatus } from '@/lib/services/spend-status-service'
-import type { QuickAddExpenseInput, SerializedTransaction } from '@/types/transaction-types'
+import type {
+  EntrySource,
+  QuickAddExpenseInput,
+  SerializedTransaction,
+} from '@/types/transaction-types'
 
 export const SUPPORTED_CURRENCIES = ['GEL', 'USD', 'EUR'] as const
 
@@ -36,10 +40,13 @@ function serializeTransaction(transaction: {
  * Validate, write the EXPENSE transaction and refresh the category's
  * soft-limit status (80%/100% notifications are deduped inside the service).
  * The category must belong to `userId` — a foreign id is rejected.
+ * `entrySource` records who created the entry: MANUAL from the app, CLAUDE
+ * from the MCP server.
  */
 export async function addExpenseTransaction(
   userId: string,
-  input: QuickAddExpenseInput
+  input: QuickAddExpenseInput,
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<QuickAddOutcome> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return { ok: false, error: 'Amount must be greater than zero' }
@@ -67,7 +74,7 @@ export async function addExpenseTransaction(
       date: input.date ?? new Date(),
       categoryId: category.id,
       description: input.description?.trim() || null,
-      entrySource: 'MANUAL',
+      entrySource,
     },
   })
 
