@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import { formatDistanceToNow, format } from 'date-fns'
 import {
   ArrowLeft,
@@ -76,6 +77,8 @@ interface NotificationDetailPageProps {
 export const dynamic = 'force-dynamic'
 
 async function NotificationDetailContent({ id }: { id: string }) {
+  const t = await getTranslations('Notifications.detail')
+  const tType = await getTranslations('Notifications.types')
   const result = await getNotificationById(id)
 
   if (!result.success) {
@@ -109,7 +112,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
         <Link href="/notifications">
           <Button variant="ghost" size="sm">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Notifications
+            {t('back')}
           </Button>
         </Link>
       </div>
@@ -133,7 +136,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
               <div className="flex items-start justify-between gap-4">
                 <CardTitle className="text-2xl">{notification.title}</CardTitle>
                 <Badge className={cn('capitalize', colors.badge)}>
-                  {notification.type}
+                  {tType(notification.type as NotificationType)}
                 </Badge>
               </div>
             </div>
@@ -143,7 +146,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
         <CardContent className="space-y-6">
           {/* Message */}
           <div>
-            <h3 className="text-sm font-medium text-muted-foreground mb-2">Message</h3>
+            <h3 className="text-sm font-medium text-muted-foreground mb-2">{t('message')}</h3>
             <p className="text-base leading-relaxed">{notification.message}</p>
           </div>
 
@@ -152,7 +155,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
             <div className="flex items-start gap-3">
               <Clock className="h-5 w-5 text-muted-foreground mt-0.5" />
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Created</p>
+                <p className="text-sm font-medium text-muted-foreground">{t('created')}</p>
                 <p className="text-sm">
                   {format(new Date(notification.createdAt), 'PPpp', { locale: dateLocale })}
                 </p>
@@ -168,9 +171,9 @@ async function NotificationDetailContent({ id }: { id: string }) {
             <div className="flex items-start gap-3">
               <Calendar className="h-5 w-5 text-muted-foreground mt-0.5" />
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Status</p>
+                <p className="text-sm font-medium text-muted-foreground">{t('status')}</p>
                 <p className="text-sm">
-                  {notification.isRead ? 'Read' : 'Unread'}
+                  {notification.isRead ? t('read') : t('unread')}
                 </p>
                 {notification.isRead && (
                   <p className="text-xs text-muted-foreground">
@@ -188,24 +191,24 @@ async function NotificationDetailContent({ id }: { id: string }) {
           {metadata && (
             <div className="border-t pt-6">
               <h3 className="text-sm font-medium text-muted-foreground mb-4">
-                Additional Details
+                {t('additionalDetails')}
               </h3>
               <div className="space-y-3">
                 {metadata.expenseId && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Expense ID</span>
+                    <span className="text-sm text-muted-foreground">{t('expenseId')}</span>
                     <span className="text-sm font-mono">{metadata.expenseId}</span>
                   </div>
                 )}
                 {metadata.paymentId && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Payment ID</span>
+                    <span className="text-sm text-muted-foreground">{t('paymentId')}</span>
                     <span className="text-sm font-mono">{metadata.paymentId}</span>
                   </div>
                 )}
                 {metadata.amount !== undefined && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Amount</span>
+                    <span className="text-sm text-muted-foreground">{t('amount')}</span>
                     <span className="text-sm font-semibold">
                       {new Intl.NumberFormat('en-US', {
                         style: 'currency',
@@ -216,7 +219,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
                 )}
                 {metadata.dueDate && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Due Date</span>
+                    <span className="text-sm text-muted-foreground">{t('dueDate')}</span>
                     <span className="text-sm">
                       {format(new Date(metadata.dueDate), 'PP', { locale: dateLocale })}
                     </span>
@@ -224,7 +227,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
                 )}
                 {metadata.daysUntilDue !== undefined && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Days Until Due</span>
+                    <span className="text-sm text-muted-foreground">{t('daysUntilDue')}</span>
                     <span
                       className={cn(
                         'text-sm font-medium',
@@ -236,23 +239,23 @@ async function NotificationDetailContent({ id }: { id: string }) {
                       )}
                     >
                       {metadata.daysUntilDue < 0
-                        ? `${Math.abs(metadata.daysUntilDue)} days overdue`
+                        ? t('daysOverdue', { days: Math.abs(metadata.daysUntilDue) })
                         : metadata.daysUntilDue === 0
-                        ? 'Due today'
-                        : `${metadata.daysUntilDue} days`}
+                        ? t('dueToday')
+                        : t('daysLeft', { days: metadata.daysUntilDue })}
                     </span>
                   </div>
                 )}
                 {metadata.isOverdue && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Status</span>
-                    <Badge variant="destructive">Overdue</Badge>
+                    <span className="text-sm text-muted-foreground">{t('status')}</span>
+                    <Badge variant="destructive">{t('overdue')}</Badge>
                   </div>
                 )}
                 {metadata.isNewExpense && (
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Type</span>
-                    <Badge variant="secondary">New Expense</Badge>
+                    <span className="text-sm text-muted-foreground">{t('type')}</span>
+                    <Badge variant="secondary">{t('newExpense')}</Badge>
                   </div>
                 )}
               </div>
@@ -264,7 +267,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
             <div className="border-t pt-6">
               <Link href={notification.actionUrl}>
                 <Button className="w-full sm:w-auto" size="lg">
-                  View Related Page
+                  {t('viewRelated')}
                   <ExternalLink className="ml-2 h-4 w-4" />
                 </Button>
               </Link>

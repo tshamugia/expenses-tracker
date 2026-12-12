@@ -10,12 +10,14 @@ import { motion } from 'framer-motion'
 import { useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { signUpWithCredentials, signInWithCredentials } from '@/lib/actions/auth-actions'
 import { validatePassword } from '@/lib/utils/password-validation'
 import { safeInternalPath } from '@/lib/utils/safe-redirect'
 
 export function LoginForm() {
   const router = useRouter()
+  const t = useTranslations('LoginForm')
   const searchParams = useSearchParams()
   const [loadingProvider, setLoadingProvider] = useState<'credentials' | 'google' | null>(null)
   const [email, setEmail] = useState('')
@@ -44,7 +46,7 @@ export function LoginForm() {
       await signIn('google', { callbackUrl })
     } catch (error) {
       console.error('Sign in error:', error)
-      toast.error('Failed to sign in with Google')
+      toast.error(t('googleFailed'))
     } finally {
       setLoadingProvider(null)
     }
@@ -58,7 +60,7 @@ export function LoginForm() {
       if (isSignUp) {
         // Validate confirm password
         if (password !== confirmPassword) {
-          toast.error('Passwords do not match')
+          toast.error(t('passwordsMismatch'))
           setLoadingProvider(null)
           return
         }
@@ -75,8 +77,8 @@ export function LoginForm() {
         const result = await signUpWithCredentials(email, password, name)
 
         if (result.success) {
-          toast.success('Account created!', {
-            description: 'Check your email for a 6-digit verification code.',
+          toast.success(t('accountCreated'), {
+            description: t('accountCreatedDescription'),
           })
           router.push(`/verify-email?email=${encodeURIComponent(email)}`)
         } else {
@@ -87,11 +89,11 @@ export function LoginForm() {
         const result = await signInWithCredentials(email, password)
 
         if (result.success) {
-          toast.success('Signed in successfully!')
+          toast.success(t('signedIn'))
           router.push(callbackUrl)
         } else if (result.code === 'EMAIL_NOT_VERIFIED') {
           toast.error(result.error, {
-            description: 'We\'ll take you to the verification page.',
+            description: t('notVerifiedDescription'),
           })
           router.push(`/verify-email?email=${encodeURIComponent(email)}`)
         } else {
@@ -100,7 +102,7 @@ export function LoginForm() {
       }
     } catch (error) {
       console.error('Authentication error:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setLoadingProvider(null)
     }
@@ -137,10 +139,10 @@ export function LoginForm() {
             </svg>
           </motion.div>
           <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            {isSignUp ? 'Create Account' : 'Welcome Back'}
+            {isSignUp ? t('signUpTitle') : t('signInTitle')}
           </CardTitle>
           <CardDescription className="text-base">
-            {isSignUp ? 'Sign up to start tracking your expenses' : 'Sign in to continue tracking your expenses'}
+            {isSignUp ? t('signUpDescription') : t('signInDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -149,7 +151,7 @@ export function LoginForm() {
             {isSignUp && (
               <div className="space-y-2">
                 <Label htmlFor="name" className="text-sm font-medium">
-                  Name
+                  {t('name')}
                 </Label>
                 <div className="relative">
                   <svg
@@ -166,7 +168,7 @@ export function LoginForm() {
                   <Input
                     id="name"
                     type="text"
-                    placeholder="Enter your name"
+                    placeholder={t('namePlaceholder')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     className="pl-10 h-11"
@@ -177,14 +179,14 @@ export function LoginForm() {
 
             <div className="space-y-2">
               <Label htmlFor="email" className="text-sm font-medium">
-                Email
+                {t('email')}
               </Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="email"
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder={t('emailPlaceholder')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="pl-10 h-11"
@@ -196,14 +198,14 @@ export function LoginForm() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-sm font-medium">
-                  Password
+                  {t('password')}
                 </Label>
                 {!isSignUp && (
                   <a
                     href="/forgot-password"
                     className="text-xs text-muted-foreground hover:text-primary transition-colors"
                   >
-                    Forgot password?
+                    {t('forgotPassword')}
                   </a>
                 )}
               </div>
@@ -212,7 +214,7 @@ export function LoginForm() {
                 <Input
                   id="password"
                   type="password"
-                  placeholder="Enter your password"
+                  placeholder={t('passwordPlaceholder')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pl-10 h-11"
@@ -225,14 +227,14 @@ export function LoginForm() {
             {isSignUp && (
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword" className="text-sm font-medium">
-                  Confirm Password
+                  {t('confirmPassword')}
                 </Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="confirmPassword"
                     type="password"
-                    placeholder="Confirm your password"
+                    placeholder={t('confirmPasswordPlaceholder')}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className="pl-10 h-11"
@@ -253,14 +255,14 @@ export function LoginForm() {
                         <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
                           <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                         </svg>
-                        Passwords match
+                        {t('passwordsMatch')}
                       </>
                     ) : (
                       <>
                         <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
                           <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                         </svg>
-                        Passwords do not match
+                        {t('passwordsMismatch')}
                       </>
                     )}
                   </motion.div>
@@ -280,7 +282,7 @@ export function LoginForm() {
                   className="mr-2 h-5 w-5 border-2 border-white border-t-transparent rounded-full"
                 />
               ) : (
-                isSignUp ? 'Create Account' : 'Sign In'
+                isSignUp ? t('signUpSubmit') : t('signInSubmit')
               )}
             </Button>
           </form>
@@ -292,7 +294,7 @@ export function LoginForm() {
             </div>
             <div className="relative flex justify-center text-xs uppercase">
               <span className="bg-background px-2 text-muted-foreground">
-                Or continue with
+                {t('orContinueWith')}
               </span>
             </div>
           </div>
@@ -314,31 +316,31 @@ export function LoginForm() {
             ) : (
               <Chrome className="mr-2 h-5 w-5 text-blue-500" />
             )}
-            {isGoogleLoading ? 'Signing in...' : 'Continue with Google'}
+            {isGoogleLoading ? t('signingIn') : t('continueWithGoogle')}
           </Button>
 
           {/* Sign Up/Sign In Toggle */}
           <div className="text-center text-sm text-muted-foreground">
             {isSignUp ? (
               <>
-                Already have an account?{' '}
+                {t('haveAccount')}{' '}
                 <button
                   type="button"
                   onClick={() => setIsSignUp(false)}
                   className="font-medium text-primary hover:underline"
                 >
-                  Sign in
+                  {t('switchToSignIn')}
                 </button>
               </>
             ) : (
               <>
-                Don&apos;t have an account?{' '}
+                {t('noAccount')}{' '}
                 <button
                   type="button"
                   onClick={() => setIsSignUp(true)}
                   className="font-medium text-primary hover:underline"
                 >
-                  Sign up
+                  {t('switchToSignUp')}
                 </button>
               </>
             )}
@@ -346,14 +348,18 @@ export function LoginForm() {
 
           {/* Terms and Privacy */}
           <div className="pt-2 text-center text-xs text-muted-foreground">
-            By signing in, you agree to our{' '}
-            <a href="#" className="underline underline-offset-4 hover:text-primary">
-              Terms of Service
-            </a>{' '}
-            and{' '}
-            <a href="#" className="underline underline-offset-4 hover:text-primary">
-              Privacy Policy
-            </a>
+            {t.rich('terms', {
+              terms: (chunks) => (
+                <a href="#" className="underline underline-offset-4 hover:text-primary">
+                  {chunks}
+                </a>
+              ),
+              privacy: (chunks) => (
+                <a href="#" className="underline underline-offset-4 hover:text-primary">
+                  {chunks}
+                </a>
+              ),
+            })}
           </div>
         </CardContent>
       </Card>
@@ -377,7 +383,7 @@ export function LoginForm() {
           >
             <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          Your data is encrypted and secure
+          {t('secure')}
         </p>
       </motion.div>
     </motion.div>

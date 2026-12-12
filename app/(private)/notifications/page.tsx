@@ -1,19 +1,24 @@
 import { Suspense } from 'react'
 import { Bell } from 'lucide-react'
+import { getTranslations } from 'next-intl/server'
 import { NotificationList } from '@/components/notifications/notification-list'
 import { getUserNotifications, getNotificationStats } from '@/lib/actions/notification-actions'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 
-export const metadata = {
-  title: 'Notifications | ExtraTracker',
-  description: 'View and manage your notifications',
+export async function generateMetadata() {
+  const t = await getTranslations('Notifications.page')
+  return {
+    title: t('metaTitle'),
+    description: t('metaDescription'),
+  }
 }
 
 export const dynamic = 'force-dynamic'
 
 async function NotificationsContent() {
+  const t = await getTranslations('Notifications.page')
   const [notificationsResult, statsResult] = await Promise.all([
     getUserNotifications(),
     getNotificationStats(),
@@ -51,7 +56,7 @@ async function NotificationsContent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Total</p>
+                <p className="text-sm font-medium text-muted-foreground">{t('total')}</p>
                 <p className="text-2xl font-bold">{statsResult.data.total}</p>
               </div>
               <Bell className="h-8 w-8 text-muted-foreground" />
@@ -62,7 +67,7 @@ async function NotificationsContent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Unread</p>
+                <p className="text-sm font-medium text-muted-foreground">{t('unread')}</p>
                 <p className="text-2xl font-bold text-primary">
                   {statsResult.data.unread}
                 </p>
@@ -77,7 +82,7 @@ async function NotificationsContent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Read</p>
+                <p className="text-sm font-medium text-muted-foreground">{t('read')}</p>
                 <p className="text-2xl font-bold">
                   {statsResult.data.total - statsResult.data.unread}
                 </p>
@@ -127,7 +132,8 @@ function NotificationsSkeleton() {
   )
 }
 
-export default function NotificationsPage() {
+export default async function NotificationsPage() {
+  const t = await getTranslations('Notifications.page')
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Page Header */}
@@ -136,9 +142,9 @@ export default function NotificationsPage() {
           <Bell className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Notifications</h1>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
           <p className="text-muted-foreground">
-            Stay updated with your expenses and payments
+            {t('subtitle')}
           </p>
         </div>
       </div>
