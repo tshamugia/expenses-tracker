@@ -192,3 +192,33 @@ describe('closePlanForUser', () => {
     expect(statusUpd?.[0].data.actualIncome).toBe(4000)
   })
 })
+
+describe('closePlanForUser — close window', () => {
+  // December 2026 has 31 days → the close window opens on 28 Dec
+  it('refuses to close a month before its last days, without writing', async () => {
+    mockPrisma.monthlyPlan.findFirst.mockResolvedValue(makePlan({ month: '2026-12' }))
+
+    const result = await closePlanForUser(USER_ID, 'plan-1', { conclusions: [] }, new Date(2026, 11, 2))
+
+    expect(result).toEqual({ ok: false, error: 'This month can be closed from 2026-12-28' })
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+    expect(mockPrisma.monthClose.create).not.toHaveBeenCalled()
+    expect(mockPrisma.monthlyPlan.update).not.toHaveBeenCalled()
+  })
+
+  it('allows the close ritual inside the window (when the reminder fires)', async () => {
+    mockPrisma.monthlyPlan.findFirst.mockResolvedValue(makePlan({ month: '2026-12' }))
+    const result = await closePlanForUser(USER_ID, 'plan-1', { conclusions: [] }, new Date(2026, 11, 28))
+    expect(result.ok).toBe(true)
+    expect(mockPrisma.monthClose.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes an elapsed month (cron auto-close), including a reopened DRAFT plan', async () => {
+    mockPrisma.monthlyPlan.findFirst.mockResolvedValue(makePlan({ month: '2026-12', status: 'DRAFT' }))
+    const result = await closePlanForUser(USER_ID, 'plan-1', { conclusions: [] }, new Date(2027, 0, 3))
+    expect(result.ok).toBe(true)
+    expect(mockPrisma.monthlyPlan.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'CLOSED' }) })
+    )
+  })
+})

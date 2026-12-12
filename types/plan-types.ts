@@ -106,6 +106,8 @@ export interface PlanView {
   daysLeft: number
   windfall: WindfallProposal | null
   setAside: SetAsidePlan // Phase 4b — the goal-driven core of the plan
+  canClose: boolean // the month is open and its close window has started
+  closableFrom: string // "YYYY-MM-DD" — first day the month can be closed
   defaultCurrency: string
 }
 

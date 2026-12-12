@@ -16,7 +16,7 @@ import prisma from '@/lib/db/prisma'
 import { remainingPrincipalOf, roundMoney } from '@/lib/services/amortization'
 import type { DeficitInfo } from '@/lib/services/plan-engine'
 import { calcVerdict } from '@/lib/services/verdict'
-import { computeCompletionPct } from '@/lib/services/month-close'
+import { canCloseMonth, closableFromDate, computeCompletionPct } from '@/lib/services/month-close'
 import {
   actualForAllocation,
   buildSetAside,
@@ -129,6 +129,8 @@ export async function buildPlanView(
     daysLeft,
     windfall,
     setAside,
+    canClose: serPlan.status !== 'CLOSED' && canCloseMonth(serPlan.month, now),
+    closableFrom: closableFromDate(serPlan.month),
     defaultCurrency: context.defaultCurrency,
   }
 }

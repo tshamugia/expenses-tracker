@@ -193,7 +193,7 @@ given fields change; `null` clears a nullable field (limit, target date, …).
 | `generate_monthly_plan` | **write** | `month?` | `regeneratePlanForUser` (refused for a CLOSED month) |
 | `confirm_plan` | **write** | `planId?` / `month?`, `adjustments?[]` | `confirmPlanForUser` — FREE recomputed from the forecast |
 | `reopen_plan` | **write** | `planId?` / `month?` | `reopenPlanForUser` (CONFIRMED → DRAFT) |
-| `close_month` | **write**, destructive | `planId?` / `month?`, `conclusions?[]` | `closePlanForUser` (irreversible) |
+| `close_month` | **write**, destructive | `planId?` / `month?`, `conclusions?[]` | `closePlanForUser` (irreversible; refused before the month's last days) |
 
 Plan tools accept `planId` or fall back to the plan of `month` (default: current).
 
