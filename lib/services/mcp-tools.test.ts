@@ -6,6 +6,8 @@ const mockData = vi.hoisted(() => {
     'mcpGetDashboard',
     'mcpGetMonthlyPlan',
     'mcpGetStabilityProgress',
+    'mcpGetMonthlyHistory',
+    'mcpCheckAffordability',
     'mcpGeneratePlan',
     'mcpConfirmPlan',
     'mcpReopenPlan',
@@ -105,6 +107,8 @@ const READ_TOOLS = [
   'get_dashboard',
   'get_monthly_plan',
   'get_stability_progress',
+  'get_monthly_history',
+  'check_affordability',
   'get_close_preview',
   'list_expenses',
   'list_transactions',
@@ -204,11 +208,40 @@ describe('guard', () => {
   })
 })
 
+describe('history & affordability tools', () => {
+  it('get_monthly_history passes the window size and validates it', async () => {
+    const tools = captureTools()
+    mockData.mcpGetMonthlyHistory.mockResolvedValue({ months: [], trend: {}, currency: 'GEL' })
+    await tools.get('get_monthly_history')!.cb({}, READ_CTX)
+    await tools.get('get_monthly_history')!.cb({ months: 6 }, READ_CTX)
+    expect(mockData.mcpGetMonthlyHistory.mock.calls).toEqual([
+      ['user-a', undefined],
+      ['user-a', 6],
+    ])
+    const schema = tools.get('get_monthly_history')!.config.inputSchema!
+    expect(schema.safeParse({ months: 0 }).success).toBe(false)
+    expect(schema.safeParse({ months: 25 }).success).toBe(false)
+    expect(schema.safeParse({ months: 1.5 }).success).toBe(false)
+  })
+
+  it('check_affordability is read-only and passes amount + currency for the token user', async () => {
+    const tools = captureTools()
+    mockData.mcpCheckAffordability.mockResolvedValue({ verdict: 'fits_free' })
+    const r = await tools.get('check_affordability')!.cb({ amount: 800, currency: 'GEL', userId: 'attacker' }, READ_CTX)
+    expect(parse(r)).toEqual({ verdict: 'fits_free' })
+    expect(mockData.mcpCheckAffordability).toHaveBeenCalledWith('user-a', { amount: 800, currency: 'GEL' })
+    expect(tools.get('check_affordability')!.config.annotations?.readOnlyHint).toBe(true)
+    const schema = tools.get('check_affordability')!.config.inputSchema!
+    expect(schema.safeParse({ amount: -1 }).success).toBe(false)
+    expect(schema.safeParse({ amount: 10, currency: 'JPY' }).success).toBe(false)
+  })
+})
+
 describe('registerExtrackerTools — surface', () => {
   it('registers exactly the documented tools with correct read-only / destructive annotations', () => {
     const tools = captureTools()
     expect([...tools.keys()].sort()).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort())
-    expect(tools.size).toBe(48)
+    expect(tools.size).toBe(50)
 
     for (const [name, t] of tools) {
       expect(t.config.title, name).toBeTruthy()
@@ -247,6 +280,7 @@ describe('registerExtrackerTools — surface', () => {
       get_goal: { goalId: UUID_A },
       get_debt: { debtId: UUID_A },
       simulate_prepayment: { debtId: UUID_A, type: 'lump_sum', amount: 100 },
+      check_affordability: { amount: 800 },
     }
     for (const name of READ_TOOLS) {
       const r = await tools.get(name)!.cb(args[name] ?? {}, READ_CTX)

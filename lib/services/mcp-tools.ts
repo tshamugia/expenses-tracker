@@ -178,6 +178,35 @@ export function registerExtrackerTools(server: McpServer): void {
   )
 
   reg(
+    'get_monthly_history',
+    {
+      title: 'Monthly history',
+      description:
+        'Closed months, oldest first: income forecast vs actual, Safe-to-Spend, plan completion %, verdict (FORWARD / BACK / FLAT) with the net-position change and its parts (debt principal paid, reserve and goal deltas, new debt, withdrawals), whether the goal set-aside was met, planned vs actual per allocation kind and the conclusions carried into the next plan. A trend block counts verdicts and gives averages and the direction of the latest month vs the earlier ones (in the default currency). Use it for "compare my last 3 months — what is the trend?" (შემიდარე ბოლო 3 თვე). The current, still open month is not included — use get_monthly_plan for it.',
+      inputSchema: z.object({
+        months: z.number().int().min(1).max(24).optional().describe('How many recent closed months (1-24, default 3)'),
+      }),
+      readOnly: true,
+    },
+    async ({ months }, p) => data.mcpGetMonthlyHistory(p.userId, months)
+  )
+
+  reg(
+    'check_affordability',
+    {
+      title: 'Can I afford it?',
+      description:
+        'Check whether a purchase of a given amount fits without hurting the goals (e.g. "can I buy an 800 GEL monitor?" / „შემიძლია 800₾-იანი მონიტორი ვიყიდო?"). Returns verdict fits_free (covered by what is left of this month\'s Safe-to-Spend), fits_with_goal_money (free money plus savings from goals — least important goals first, with how many months each goal would slip) or does_not_fit, plus options: buy now, buy now with goal money, or wait N months saving the plan\'s monthly free money. The emergency fund is never counted. Amounts are in the user\'s default currency. Read-only — nothing is written.',
+      inputSchema: z.object({
+        amount: MONEY.describe('Price of the purchase'),
+        currency: CURRENCY.optional().describe("Currency of amount; default = the user's default currency"),
+      }),
+      readOnly: true,
+    },
+    async ({ amount, currency }, p) => data.mcpCheckAffordability(p.userId, { amount, currency })
+  )
+
+  reg(
     'generate_monthly_plan',
     {
       title: 'Generate / refresh monthly plan',

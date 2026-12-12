@@ -171,7 +171,7 @@ Design and security properties:
 
 ## 3. Tool surface
 
-48 tools — full CRUD over the app's financial data. Account settings, profile,
+50 tools — full CRUD over the app's financial data, plus read-only history and affordability checks. Account settings, profile,
 password, tokens and connected apps are deliberately **not** exposed. Reads
 work with any token; writes need the `write` scope. Every write goes through
 the same userId-first service the corresponding Server Action uses
@@ -189,6 +189,8 @@ given fields change; `null` clears a nullable field (limit, target date, …).
 | `get_dashboard` | read | — | `buildDashboardData` |
 | `get_monthly_plan` | read | `month?` | `buildPlanView` — `plan: null` if the month has no plan (never generates) |
 | `get_stability_progress` | read | — | `computeStabilityProgress` (stage, net position trend, verdict history) |
+| `get_monthly_history` | read | `months?` (1–24, default 3) | `getMonthlyHistoryForUser` (`lib/services/monthly-history.ts`) — closed months oldest first: income forecast vs actual, Safe-to-Spend, completion %, verdict + net-change parts, goal set-aside met, planned vs actual per allocation kind, conclusions; trend (verdict counts, averages, latest vs earlier direction) in the default currency |
+| `check_affordability` | read | `amount`, `currency?` | `checkAffordabilityForUser` (`lib/services/affordability.ts`) — verdict `fits_free` / `fits_with_goal_money` / `does_not_fit` against what is left of this month's Safe-to-Spend (`buildPlanView`) and non-reserve goal savings (least important goal first, with each goal's slip in months), options: buy now / buy now with goal money / wait N months; the emergency fund is never counted; no writes |
 | `get_close_preview` | read | `planId?` / `month?` | `buildClosePreview` — plan vs actual, verdict, proposed conclusions, no writes |
 | `generate_monthly_plan` | **write** | `month?` | `regeneratePlanForUser` (refused for a CLOSED month) |
 | `confirm_plan` | **write** | `planId?` / `month?`, `adjustments?[]` | `confirmPlanForUser` — FREE recomputed from the forecast |
@@ -353,9 +355,10 @@ curl -s -X POST https://<host>/api/mcp -H "Authorization: Bearer ext_mcp_…" \
 |---|---|
 | `lib/services/mcp-auth.test.ts` | hash determinism/pepper, token format, issue stores hash only, verify: unknown/revoked/expired/missing pepper, lastUsedAt bump |
 | `lib/services/mcp-data.test.ts` | userId scoping of every query, limit clamping, Decimal → number, category / income-source / plan / next-installment resolution, card ownership, write delegation and JSON-safe result shapes |
-| `lib/services/mcp-tools.test.ts` | the 48-tool surface + read-only/destructive annotations, no settings/profile tools, principal from token only, write-scope gate on every write tool, error → isError, id/date argument mapping, zod schemas |
+| `lib/services/mcp-tools.test.ts` | the 50-tool surface + read-only/destructive annotations, no settings/profile tools, principal from token only, write-scope gate on every write tool, error → isError, id/date argument mapping, zod schemas |
 | `lib/services/category-service.test.ts`, `payment-card-service.test.ts`, `plan-service.test.ts`, `transaction-service.test.ts` | the userId-first services shared by Server Actions and MCP tools: validation, ownership, atomic writes |
 | `lib/services/rate-limit.test.ts` | window/threshold/expiry/prune, client key extraction |
+| `lib/services/affordability.test.ts`, `lib/services/monthly-history.test.ts` | affordability: the three spec scenarios (fits free / fits with goal money / does not fit), draw order + goal delay, wait option, no plan, currency conversion, reserve excluded; history: user + CLOSED scoping, newest-N window returned oldest first, clamping, per-kind planned vs actual, trend counts / averages / direction in the default currency |
 | `lib/actions/mcp-token-actions.test.ts` | auth rejection, name/expiry validation, active-token cap, revoke ownership + idempotency |
 | `lib/services/mcp-oauth.test.ts` | metadata, redirect-URI rules (https/loopback, exact vs port-agnostic), scope parsing, PKCE, DCR validation, authorize validation (display vs redirect errors, state), code issue/exchange (single use, expiry, binding, race), refresh rotation + reuse detection + down-scoping, revocation |
 | `lib/services/mcp-oauth-http.test.ts` | form/JSON body parsing, cache headers, error mapping without leaking internals |
@@ -379,7 +382,7 @@ Checklist:
 
 - [x] `McpAccessToken` model + additive migration committed.
 - [x] `MCP_TOKEN_PEPPER` set on the Railway `extracker` service.
-- [x] After deploy: `POST /api/mcp` without a token returns 401; with a token, `tools/list` returns the tools (9 at first ship, 48 since the full-CRUD release).
+- [x] After deploy: `POST /api/mcp` without a token returns 401; with a token, `tools/list` returns the tools (9 at first ship, 48 since the full-CRUD release, 50 with the phase 5 history / affordability tools).
 - [x] OAuth models + additive migration `20260909180403_add_mcp_oauth` committed; `AUTH_URL` on Railway already equals the public URL (the OAuth issuer).
 - [ ] After deploy: `GET /.well-known/oauth-authorization-server` returns the issuer `https://extracker-production.up.railway.app`; add the custom connector in Claude.ai and complete the consent flow.
 
