@@ -15,7 +15,8 @@
       "payments": "Payments",
       "notifications": "Notifications",
       "profile": "Profile",
-      "settings": "Settings"
+      "settings": "Settings",
+      "import": "Import"
     }
   },
   "LanguageSettings": {
@@ -657,5 +658,104 @@
   "MilestoneEmail": {
     "greeting": "Hi {name},",
     "greetingNoName": "Hi there,"
+  },
+  "Import": {
+    "title": "Import statement",
+    "subtitle": "Upload a bank statement. Every row waits in a review queue until you confirm it — nothing reaches your ledger on its own.",
+    "loadFailed": "Could not load the import: {error}",
+    "upload": {
+      "title": "Upload a file",
+      "fileLabel": "Statement file",
+      "fileHint": "A CSV exported from your bank or a spreadsheet, up to 1 MB and 2000 rows.",
+      "reading": "Reading the file…",
+      "readFailed": "Could not read the file"
+    },
+    "mapping": {
+      "title": "Match the columns",
+      "description": "Tell us which column holds what. We guessed from the column names — check before importing.",
+      "rowsFound": "{count, plural, one {# row} other {# rows}} found in {fileName}",
+      "date": "Date",
+      "descriptionColumn": "Description",
+      "amountMode": "Amounts",
+      "signed": "One column (spending is negative)",
+      "split": "Separate money out / money in columns",
+      "amount": "Amount",
+      "debit": "Money out",
+      "credit": "Money in",
+      "currency": "Currency column",
+      "defaultCurrency": "Currency when the file has none",
+      "externalId": "Bank transaction ID",
+      "account": "Account or card",
+      "optional": "optional",
+      "none": "— none —",
+      "invertSign": "Spending is shown as positive numbers",
+      "dateOrder": "Date format",
+      "dateAuto": "Detect automatically",
+      "dmy": "Day.Month.Year",
+      "mdy": "Month/Day/Year",
+      "ymd": "Year-Month-Day",
+      "sample": "First rows of the file",
+      "import": "Import",
+      "importing": "Importing…",
+      "chooseAnother": "Choose another file"
+    },
+    "imported": "Statement imported",
+    "importFailed": "Import failed",
+    "summary": "{total} transactions: {review} to review · {duplicates} duplicates skipped · {skipped} unreadable lines",
+    "history": {
+      "title": "Import history",
+      "empty": "No imports yet.",
+      "rows": "{count, plural, one {# row} other {# rows}}",
+      "pending": "{count} to review",
+      "imported": "{count} imported",
+      "duplicates": "{count} duplicates",
+      "review": "Review",
+      "open": "Open"
+    },
+    "status": {
+      "PROCESSING": "Processing",
+      "REVIEW_NEEDED": "Needs review",
+      "COMPLETED": "Completed",
+      "FAILED": "Failed"
+    },
+    "undo": {
+      "button": "Undo import",
+      "title": "Undo this import?",
+      "description": "Every transaction this import added to your ledger is deleted and the import is removed. Entries you linked as already recorded are kept. You can import the file again afterwards.",
+      "confirm": "Undo import",
+      "cancel": "Cancel",
+      "done": "Import undone",
+      "result": "{count, plural, one {# transaction} other {# transactions}} deleted",
+      "failed": "Could not undo the import"
+    },
+    "review": {
+      "back": "Back to imports",
+      "queueTitle": "To review ({count})",
+      "queueEmpty": "Nothing left to review.",
+      "processedTitle": "Processed rows ({count})",
+      "expense": "Expense",
+      "income": "Income",
+      "category": "Category",
+      "chooseCategory": "Choose a category",
+      "incomeSource": "Income source",
+      "noIncomeSource": "No source",
+      "descriptionLabel": "Description",
+      "dateLabel": "Date",
+      "confirm": "Confirm",
+      "ignore": "Ignore",
+      "link": "Already recorded",
+      "possibleDuplicate": "Looks like an entry you already have: {date} · {amount}",
+      "confirmed": "Added to your ledger",
+      "ignored": "Row ignored",
+      "linked": "Linked to your entry",
+      "failed": "Could not save the row"
+    },
+    "rowStatus": {
+      "AUTO_CATEGORIZED": "Auto",
+      "NEEDS_REVIEW": "To review",
+      "DUPLICATE": "Duplicate",
+      "CONFIRMED": "Imported",
+      "IGNORED": "Ignored"
+    }
   }
 }
