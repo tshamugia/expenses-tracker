@@ -41,6 +41,7 @@ beforeEach(() => {
   mockNotifyReady.mockResolvedValue({ success: true })
   mockNotifyClose.mockResolvedValue({ success: true })
   mockNotifyClosed.mockResolvedValue({ success: true })
+  mockPrisma.monthlyPlan.findMany.mockResolvedValue([])
 })
 
 describe('generateMonthlyPlansForAllUsers', () => {
@@ -63,6 +64,32 @@ describe('generateMonthlyPlansForAllUsers', () => {
     const count = await generateMonthlyPlansForAllUsers(NOW)
     expect(count).toBe(0)
     expect(mockGenerate).toHaveBeenCalledTimes(1) // deduped
+  })
+})
+
+describe('generateMonthlyPlansForAllUsers: catch-up safety', () => {
+  it('skips users who already have a plan for the month', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }])
+    mockPrisma.monthlyPlan.findMany.mockResolvedValue([{ userId: 'u1' }])
+    mockGenerate.mockResolvedValue({ planId: 'p2', skipped: false })
+    mockPrisma.monthlyPlan.findUnique.mockResolvedValue({ safeToSpend: 100, currency: 'GEL' })
+
+    const count = await generateMonthlyPlansForAllUsers(NOW)
+
+    expect(count).toBe(1)
+    expect(mockGenerate).toHaveBeenCalledTimes(1)
+    expect(mockGenerate).toHaveBeenCalledWith('u2', '2026-09')
+    expect(mockPrisma.monthlyPlan.findMany).toHaveBeenCalledWith({
+      where: { month: '2026-09', userId: { in: ['u1', 'u2'] } },
+      select: { userId: true },
+    })
+  })
+
+  it('does nothing when there are no active users', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([])
+
+    expect(await generateMonthlyPlansForAllUsers(NOW)).toBe(0)
+    expect(mockPrisma.monthlyPlan.findMany).not.toHaveBeenCalled()
   })
 })
 

@@ -146,10 +146,10 @@ export async function recalcReserveTargetForUser(
 }
 
 /**
- * Recompute reserve targets for every user with an emergency fund (daily cron).
+ * Recompute reserve targets for every user with an emergency fund (monthly cron job).
  * Returns how many targets actually changed.
  */
-export async function recalcAllReserveTargets(): Promise<number> {
+export async function recalcAllReserveTargets(now: Date = new Date()): Promise<number> {
   const reserves = await prisma.goal.findMany({
     where: { isEmergencyFund: true },
     select: { userId: true },
@@ -157,7 +157,7 @@ export async function recalcAllReserveTargets(): Promise<number> {
   let changed = 0
   for (const { userId } of reserves) {
     try {
-      const result = await recalcReserveTargetForUser(userId)
+      const result = await recalcReserveTargetForUser(userId, now)
       if (result?.changed) changed++
     } catch (error) {
       console.error(`Error recalculating reserve for user ${userId}:`, error)
