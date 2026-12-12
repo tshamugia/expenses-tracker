@@ -82,7 +82,7 @@ describe('previewStatementForUser', () => {
   })
 
   it('reports an unreadable file as an error, not an exception', async () => {
-    expect(await previewStatementForUser(USER, 'x.pdf', FILE)).toEqual({ ok: false, error: 'Upload a CSV file' })
+    expect(await previewStatementForUser(USER, 'x.pdf', FILE)).toEqual({ ok: false, error: expect.stringMatching(/Upload a CSV or XLSX file/) })
   })
 })
 
@@ -187,6 +187,44 @@ describe('importStatementForUser', () => {
       await importStatementForUser(USER, { ...input, mapping: { date: 0, description: 4, amount: 3 } })
     ).toMatchObject({ ok: false, error: expect.stringMatching(/No transactions/) })
     expect(mockPrisma.importBatch.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('importStatementForUser with a bank preset', () => {
+  const TBC = new Uint8Array(
+    readFileSync(join(__dirname, 'statement-import', '__fixtures__', 'tbc-synthetic.csv'))
+  )
+
+  it('preview names the detected preset and every preset’s mapping', async () => {
+    const r = await previewStatementForUser(USER, 'tbc.csv', TBC)
+    expect(r.ok && r.data.detectedBank).toBe('TBC')
+    expect(r.ok && r.data.presets.map((p) => [p.id, p.verified, p.mapping !== null])).toEqual([
+      ['TBC', false, true],
+      ['BOG', false, false],
+    ])
+  })
+
+  it('uses the preset mapping and namespaces bank ids by the preset', async () => {
+    await importStatementForUser(USER, { fileName: 'tbc.csv', bytes: TBC, bank: 'TBC' })
+    expect(mockPrisma.importBatch.create.mock.calls[0][0].data.bank).toBe('TBC')
+    const rows = mockPrisma.importRow.createMany.mock.calls[0][0].data
+    expect(rows.map((r: { externalId: string; amount: number }) => [r.externalId, r.amount])).toEqual([
+      ['import:TBC:10001', -45.2],
+      ['import:TBC:10002', 3200],
+      ['import:TBC:10003', -22.4],
+    ])
+  })
+
+  it('lets the user’s corrected mapping override the preset', async () => {
+    // Pretend the user mapped the balance column as the transaction id
+    await importStatementForUser(USER, {
+      fileName: 'tbc.csv',
+      bytes: TBC,
+      bank: 'TBC',
+      mapping: { date: 0, description: 1, debit: 2, credit: 3, externalId: 4 },
+    })
+    const rows = mockPrisma.importRow.createMany.mock.calls[0][0].data
+    expect(rows[0].externalId).toBe('import:TBC:954.80')
   })
 })
 

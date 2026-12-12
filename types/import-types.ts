@@ -17,6 +17,8 @@ export interface StatementPreview {
   /** The bank preset that recognised the file, or null for a custom mapping. */
   detectedBank: string | null
   suggestedMapping: ColumnMapping
+  /** Every bank preset with the mapping it resolves to for this file (null: headers don't fit). */
+  presets: { id: string; verified: boolean; mapping: ColumnMapping | null }[]
   defaultCurrency: string
 }
 

@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   // Enable standalone output for Docker deployment
   output: 'standalone',
 
+  // Statement import reads XLSX with exceljs on the server only; load it from
+  // node_modules at runtime instead of bundling it (large CommonJS package).
+  serverExternalPackages: ['exceljs'],
+
   images: {
     remotePatterns: [
       {

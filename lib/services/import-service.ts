@@ -49,7 +49,7 @@ const LINKABLE_SOURCES = ['MANUAL', 'CLAUDE', 'AUTO'] as const
 const READ_ERRORS: Record<Exclude<ReadOutcome, { ok: true }>['error'], string> = {
   empty: 'The file has no statement rows',
   unreadable: 'The file could not be read',
-  unsupported: 'Upload a CSV file',
+  unsupported: 'Upload a CSV or XLSX file (save an old .xls statement as .xlsx first)',
   tooLarge: 'The file is too large (at most 1 MB and 2000 rows)',
 }
 
@@ -78,6 +78,7 @@ export async function previewStatementForUser(
     rowCount: table.rows.length,
     detectedBank: preset?.id ?? null,
     suggestedMapping,
+    presets: PRESET_PARSERS.map((p) => ({ id: p.id, verified: p.verified, mapping: p.mapping(table) })),
     defaultCurrency,
   })
 }
@@ -85,7 +86,10 @@ export async function previewStatementForUser(
 export interface ImportStatementInput {
   fileName: string
   bytes: Uint8Array
-  /** A bank preset id; omitted or "CSV" means the user's own mapping. */
+  /**
+   * A bank preset id ("TBC", "BOG"); omitted or "CSV" means the user's own
+   * mapping. With a preset, `mapping` (when given) overrides the preset's.
+   */
   bank?: string | null
   mapping?: ColumnMapping | null
   /** Currency for files without a currency column; the user's default when omitted. */
@@ -111,7 +115,8 @@ export async function importStatementForUser(
     const preset = PRESET_PARSERS.find((p) => p.id === input.bank)
     if (!preset) return fail('Unknown bank format')
     source = preset.id
-    mapping = preset.mapping(table)
+    // The user may have corrected the preset's mapping on the upload screen
+    mapping = mapping ?? preset.mapping(table)
     if (!mapping) return fail('The file does not match this bank format — map the columns yourself')
   }
   if (!mapping) return fail('Choose which columns hold the date, amount and description')
