@@ -169,13 +169,13 @@ describe('closePlanForUser', () => {
       { id: 'tx-salary', amount: 4000 },
       { id: 'tx-wd', amount: 300 },
     ]
-    mockPrisma.transaction.aggregate.mockImplementation(
-      async ({ where }: { where: { id?: { notIn: string[] } } }) => {
+    mockPrisma.transaction.findMany.mockImplementation(
+      async ({ where }: { where: { type?: string; id?: { notIn: string[] } } }) => {
+        if (where.type !== 'INCOME') return []
         const excluded = new Set(where.id?.notIn ?? [])
-        const sum = incomeLedger
+        return incomeLedger
           .filter((t) => !excluded.has(t.id))
-          .reduce((s, t) => s + t.amount, 0)
-        return { _sum: { amount: sum } }
+          .map((t) => ({ amount: t.amount, currency: 'GEL' }))
       }
     )
     mockPrisma.goalContribution.findMany.mockResolvedValue([
