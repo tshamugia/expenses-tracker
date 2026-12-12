@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +23,7 @@ type Step = 'idle' | 'enter-email' | 'enter-code'
  */
 export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
   const router = useRouter()
+  const t = useTranslations('ChangeEmailForm')
   // Refetch the client session so the header shows the new address
   const { update: refreshSession } = useSession()
   const [step, setStep] = useState<Step>('idle')
@@ -44,13 +46,13 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
       if (result.success) {
         setCurrentPassword('')
         setStep('enter-code')
-        toast.success(`We sent a code to ${result.data.email}`)
+        toast.success(t('codeSent', { email: result.data.email }))
       } else {
         toast.error(result.error)
       }
     } catch (error) {
       console.error('Email change request error:', error)
-      toast.error('Failed to start the email change')
+      toast.error(t('requestFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -61,7 +63,7 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
     try {
       const result = await confirmEmailChange(code)
       if (result.success) {
-        toast.success('Email updated')
+        toast.success(t('updated'))
         reset()
         await refreshSession()
         router.refresh()
@@ -70,7 +72,7 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
       }
     } catch (error) {
       console.error('Email change confirm error:', error)
-      toast.error('Failed to change email')
+      toast.error(t('confirmFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -79,7 +81,7 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
   if (step === 'idle') {
     return (
       <Button type="button" variant="outline" size="sm" onClick={() => setStep('enter-email')}>
-        Change email
+        {t('change')}
       </Button>
     )
   }
@@ -95,7 +97,7 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
       {step === 'enter-email' ? (
         <>
           <div className="space-y-2">
-            <Label htmlFor="new-email">New email</Label>
+            <Label htmlFor="new-email">{t('newEmail')}</Label>
             <Input
               id="new-email"
               type="email"
@@ -107,7 +109,7 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
           </div>
           {hasPassword && (
             <div className="space-y-2">
-              <Label htmlFor="email-change-password">Current password</Label>
+              <Label htmlFor="email-change-password">{t('currentPassword')}</Label>
               <Input
                 id="email-change-password"
                 type="password"
@@ -119,12 +121,12 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            We&apos;ll send a code to the new address. Your email changes only after you enter it.
+            {t('hint')}
           </p>
         </>
       ) : (
         <div className="space-y-2">
-          <Label htmlFor="email-change-code">Code sent to {newEmail}</Label>
+          <Label htmlFor="email-change-code">{t('codeLabel', { email: newEmail })}</Label>
           <Input
             id="email-change-code"
             inputMode="numeric"
@@ -149,10 +151,10 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
           onClick={step === 'enter-email' ? handleRequest : handleConfirm}
         >
           {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {step === 'enter-email' ? 'Send code' : 'Confirm'}
+          {step === 'enter-email' ? t('sendCode') : t('confirm')}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={isLoading}>
-          Cancel
+          {t('cancel')}
         </Button>
       </div>
     </div>

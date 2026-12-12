@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Bell } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { getNotificationStats } from '@/lib/actions/notification-actions'
 
 export function NotificationBell() {
+  const t = useTranslations('NotificationBell')
   const [unreadCount, setUnreadCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -58,7 +60,7 @@ export function NotificationBell() {
           </>
         )}
         <span className="sr-only">
-          Notifications {unreadCount > 0 && `(${unreadCount} unread)`}
+          {unreadCount > 0 ? t('labelUnread', { count: unreadCount }) : t('label')}
         </span>
       </Link>
     </Button>

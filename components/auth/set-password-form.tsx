@@ -9,10 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { setUserPassword } from '@/lib/actions/auth-actions'
 
 export function SetPasswordForm() {
   const router = useRouter()
+  const t = useTranslations('SetPasswordForm')
+  const tRules = useTranslations('PasswordRules')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -20,22 +23,22 @@ export function SetPasswordForm() {
   const [isLoading, setIsLoading] = useState(false)
 
   const passwordRequirements = [
-    { label: 'At least 8 characters', met: password.length >= 8 },
-    { label: 'Contains uppercase letter', met: /[A-Z]/.test(password) },
-    { label: 'Contains lowercase letter', met: /[a-z]/.test(password) },
-    { label: 'Contains number', met: /[0-9]/.test(password) },
+    { label: tRules('length'), met: password.length >= 8 },
+    { label: tRules('uppercase'), met: /[A-Z]/.test(password) },
+    { label: tRules('lowercase'), met: /[a-z]/.test(password) },
+    { label: tRules('number'), met: /[0-9]/.test(password) },
   ]
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     if (password !== confirmPassword) {
-      toast.error('Passwords do not match')
+      toast.error(tRules('mismatch'))
       return
     }
 
     if (password.length < 8) {
-      toast.error('Password must be at least 8 characters long')
+      toast.error(tRules('tooShort'))
       return
     }
 
@@ -45,14 +48,14 @@ export function SetPasswordForm() {
       const result = await setUserPassword(password)
 
       if (result.success) {
-        toast.success('Password set successfully!')
+        toast.success(t('done'))
         router.push('/dashboard')
       } else {
         toast.error(result.error)
       }
     } catch (error) {
       console.error('Error setting password:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setIsLoading(false)
     }
@@ -80,10 +83,10 @@ export function SetPasswordForm() {
             <Lock className="h-8 w-8" />
           </motion.div>
           <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            Set Your Password
+            {t('title')}
           </CardTitle>
           <CardDescription className="text-base">
-            Create a password to enable email/password login
+            {t('description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -91,14 +94,14 @@ export function SetPasswordForm() {
             {/* Password Field */}
             <div className="space-y-2">
               <Label htmlFor="password" className="text-sm font-medium">
-                Password
+                {t('password')}
               </Label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
+                  placeholder={t('passwordPlaceholder')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pl-10 pr-10 h-11"
@@ -141,14 +144,14 @@ export function SetPasswordForm() {
             {/* Confirm Password Field */}
             <div className="space-y-2">
               <Label htmlFor="confirmPassword" className="text-sm font-medium">
-                Confirm Password
+                {t('confirmPassword')}
               </Label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
-                  placeholder="Confirm your password"
+                  placeholder={t('confirmPasswordPlaceholder')}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="pl-10 pr-10 h-11"
@@ -173,7 +176,7 @@ export function SetPasswordForm() {
                   password === confirmPassword ? 'text-green-600' : 'text-red-600'
                 }`}
               >
-                {password === confirmPassword ? '✓ Passwords match' : '✗ Passwords do not match'}
+                {password === confirmPassword ? `✓ ${tRules('match')}` : `✗ ${tRules('mismatch')}`}
               </motion.div>
             )}
 
@@ -190,7 +193,7 @@ export function SetPasswordForm() {
                     className="mr-2 h-5 w-5 border-2 border-white border-t-transparent rounded-full"
                   />
                 ) : (
-                  'Set Password'
+                  t('submit')
                 )}
               </Button>
 
@@ -201,7 +204,7 @@ export function SetPasswordForm() {
                 disabled={isLoading}
                 className="w-full h-11 text-base font-medium"
               >
-                Skip for now
+                {t('skip')}
               </Button>
             </div>
           </form>
@@ -210,7 +213,7 @@ export function SetPasswordForm() {
           <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">
             <p className="font-medium mb-1">Why set a password?</p>
             <p className="text-blue-700">
-              Setting a password allows you to sign in with your email and password, in addition to Google authentication.
+              {t('info')}
             </p>
           </div>
 
@@ -233,7 +236,7 @@ export function SetPasswordForm() {
               >
                 <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              Your password is encrypted and secure
+              {tRules('secure')}
             </p>
           </motion.div>
         </CardContent>

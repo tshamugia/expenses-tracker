@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import { Edit, Trash2 } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { formatExpiryDate, formatCardNumber } from '@/lib/utils/card-validation'
 import type { PaymentCardListItem } from '@/types/payment-card-types'
 
@@ -80,6 +81,7 @@ export function PaymentCardDisplay({
   isSelected = false,
   onSelect,
 }: PaymentCardDisplayProps) {
+  const t = useTranslations('Payments')
   const cardNumber = formatCardNumber(card.lastFourDigits, false)
   const expiryDate = formatExpiryDate(card.expiryMonth, card.expiryYear)
 
@@ -148,7 +150,7 @@ export function PaymentCardDisplay({
         <div className="flex items-end justify-between">
           <div className="space-y-1">
             <div className="text-[10px] font-medium uppercase tracking-wider text-white/70">
-              Cardholder
+              {t('cardholder')}
             </div>
             <div className="text-sm font-semibold uppercase text-white drop-shadow">
               {card.cardholderName}
@@ -157,7 +159,7 @@ export function PaymentCardDisplay({
 
           <div className="space-y-1 text-right">
             <div className="text-[10px] font-medium uppercase tracking-wider text-white/70">
-              Expires
+              {t('expires')}
             </div>
             <div className="font-mono text-sm font-semibold text-white drop-shadow">
               {expiryDate}
@@ -178,7 +180,7 @@ export function PaymentCardDisplay({
                 onEdit(card)
               }}
               className="rounded-lg bg-white/20 p-2 text-white backdrop-blur-sm transition-colors hover:bg-white/30"
-              aria-label="Edit card"
+              aria-label={t('editCard')}
             >
               <Edit className="h-4 w-4" />
             </motion.button>
@@ -192,7 +194,7 @@ export function PaymentCardDisplay({
                 onDelete(card)
               }}
               className="rounded-lg bg-red-500/30 p-2 text-white backdrop-blur-sm transition-colors hover:bg-red-500/50"
-              aria-label="Delete card"
+              aria-label={t('deleteCard')}
             >
               <Trash2 className="h-4 w-4" />
             </motion.button>
@@ -203,7 +205,7 @@ export function PaymentCardDisplay({
       {/* Expense count badge */}
       {card.expenseCount !== undefined && card.expenseCount > 0 && (
         <div className="absolute bottom-4 left-4 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">
-          {card.expenseCount} {card.expenseCount === 1 ? 'expense' : 'expenses'}
+          {t('expenseCount', { count: card.expenseCount })}
         </div>
       )}
 
