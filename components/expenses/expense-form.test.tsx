@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExpenseListItem } from '@/types/expense-types'
 import { ExpenseForm } from './expense-form'
 import { DefaultCurrencyProvider } from '@/components/providers/default-currency-provider'
@@ -153,5 +153,41 @@ describe('ExpenseForm (create mode)', () => {
 
     await waitForDataLoaded()
     expect(currencyTriggerText()).toMatch(/GEL - /)
+  })
+})
+
+// Issue #42 — the device is in Tbilisi (UTC+4); the date field must show the
+// local day, not the UTC one
+describe('ExpenseForm date field in Tbilisi', () => {
+  const originalTZ = process.env.TZ
+  beforeEach(() => {
+    process.env.TZ = 'Asia/Tbilisi'
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    if (originalTZ === undefined) delete process.env.TZ
+    else process.env.TZ = originalTZ
+  })
+
+  function dateInput(): HTMLInputElement {
+    const input = document.querySelector('input[type="date"]')
+    if (!input) throw new Error('date input not found')
+    return input as HTMLInputElement
+  }
+
+  it('defaults a new expense to today just after midnight, not yesterday', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T21:30:00Z')) // 01:30 on Dec 1 in Tbilisi
+    renderForm(null)
+
+    await waitForDataLoaded()
+    expect(dateInput()).toHaveValue('2026-12-01')
+  })
+
+  it('shows a stored due date on its own day when editing', async () => {
+    renderForm({ ...EXPENSE, nextDueDate: new Date('2026-12-20T00:00:00.000Z') })
+
+    await waitForDataLoaded()
+    expect(dateInput()).toHaveValue('2026-12-20')
   })
 })

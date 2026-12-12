@@ -4,15 +4,28 @@
  */
 
 /**
- * Check if a date is overdue (past current date)
+ * A date as a `YYYY-MM-DD` value for an `<input type="date">`, using the local
+ * calendar day. Unlike `toISOString().slice(0, 10)` (the UTC day), this does
+ * not show yesterday's date between midnight and 04:00 in Tbilisi (UTC+4).
  */
-export function isOverdue(date: Date | null): boolean {
+export function toDateInputValue(date: Date | string = new Date()): string {
+  const d = new Date(date)
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${month}-${day}`
+}
+
+/**
+ * Check if a date is overdue: its calendar day is before today. A payment due
+ * today is not overdue, whatever the time of day.
+ */
+export function isOverdue(date: Date | string | null | undefined, now: Date = new Date()): boolean {
   if (!date) return false
-  const now = new Date()
-  now.setHours(0, 0, 0, 0) // Compare dates without time
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0) // Compare dates without time
   const compareDate = new Date(date)
   compareDate.setHours(0, 0, 0, 0)
-  return compareDate < now
+  return compareDate < today
 }
 
 /**
