@@ -104,6 +104,15 @@ describe('markExpensePaid', () => {
     })
   })
 
+  it('records the given entry source on the ledger entry (MCP writes CLAUDE)', async () => {
+    const result = await markExpensePaid(USER_ID, 'exp-1', 'CLAUDE')
+
+    expect(result.success).toBe(true)
+    expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ entrySource: 'CLAUDE' }),
+    })
+  })
+
   it('links the ledger entry without a category when the expense has none', async () => {
     mockPrisma.expense.findFirst.mockResolvedValue({ ...EXPENSE, category: null })
 

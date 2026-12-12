@@ -404,7 +404,7 @@ describe('fixed bills (Expense) writes', () => {
 
     mockExpenseActions.markExpensePaidForUser.mockResolvedValue({ success: false, error: 'No unpaid payment found' })
     expect(await mcpMarkExpensePaid(USER, 'e1')).toEqual({ ok: false, error: 'No unpaid payment found' })
-    expect(mockExpenseActions.markExpensePaidForUser).toHaveBeenCalledWith(USER, 'e1')
+    expect(mockExpenseActions.markExpensePaidForUser).toHaveBeenCalledWith(USER, 'e1', 'CLAUDE')
   })
 })
 

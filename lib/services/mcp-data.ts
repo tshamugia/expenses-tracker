@@ -396,7 +396,7 @@ export async function mcpMarkExpensePaid(
   userId: string,
   expenseId: string
 ): Promise<McpWriteOutcome<McpExpenseItem>> {
-  const result = await markExpensePaidForUser(userId, expenseId)
+  const result = await markExpensePaidForUser(userId, expenseId, MCP_ENTRY_SOURCE)
   return fromExpenseResult(result, 'Failed to mark expense as paid')
 }
 
