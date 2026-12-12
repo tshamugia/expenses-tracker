@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { useDefaultCurrency } from '@/components/providers/default-currency-provider'
 
 export interface QuickAddCategory {
   id: string
@@ -65,7 +66,8 @@ function QuickAddForm({
   const t = useTranslations('QuickAdd')
   const [amount, setAmount] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
-  const [currency, setCurrency] = useState('GEL')
+  const defaultCurrency = useDefaultCurrency()
+  const [currency, setCurrency] = useState<string>(defaultCurrency)
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
 

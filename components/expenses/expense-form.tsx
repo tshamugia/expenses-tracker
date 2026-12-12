@@ -25,6 +25,7 @@ import { CategoryForm, type CategoryFormData } from '@/components/categories/cat
 import { PaymentCardForm, type PaymentCardFormData } from '@/components/payments/payment-card-form'
 import { IconPicker, ExpenseIcon } from './expense-icons'
 import { toast } from 'sonner'
+import { useDefaultCurrency } from '@/components/providers/default-currency-provider'
 
 interface ExpenseFormProps {
   isOpen: boolean
@@ -66,10 +67,11 @@ export function ExpenseForm({
   isLoading = false,
   userId,
 }: ExpenseFormProps) {
+  const defaultCurrency = useDefaultCurrency()
   const [formData, setFormData] = useState<ExpenseFormData>({
     title: '',
     amount: 0,
-    currency: 'GEL',
+    currency: defaultCurrency,
     category: '',
     icon: null,
     date: new Date().toISOString().split('T')[0],
@@ -138,7 +140,7 @@ export function ExpenseForm({
         setFormData({
           title: initialData.title || '',
           amount: initialData.amount || 0,
-          currency: initialData.currency || 'GEL',
+          currency: initialData.currency || defaultCurrency,
           category: initialData.category || '',
           icon: initialData.icon ?? null,
           date: formattedDate,
@@ -151,7 +153,7 @@ export function ExpenseForm({
         setFormData({
           title: '',
           amount: 0,
-          currency: 'GEL',
+          currency: defaultCurrency,
           category: '',
           icon: null,
           date: new Date().toISOString().split('T')[0],
@@ -164,7 +166,7 @@ export function ExpenseForm({
       setErrors({})
       setTouched({})
     }
-  }, [isOpen, initialData, isFetchingCategories, isFetchingCards])
+  }, [isOpen, initialData, isFetchingCategories, isFetchingCards, defaultCurrency])
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {}
@@ -209,7 +211,7 @@ export function ExpenseForm({
     setFormData({
       title: '',
       amount: 0,
-      currency: 'GEL',
+      currency: defaultCurrency,
       category: '',
       icon: null,
       date: new Date().toISOString().split('T')[0],
@@ -472,7 +474,7 @@ export function ExpenseForm({
                       Currency
                     </label>
                     <Select
-                      value={formData.currency || 'GEL'}
+                      value={formData.currency || defaultCurrency}
                       onValueChange={(value) => handleFieldChange('currency', value)}
                     >
                       <SelectTrigger className="w-full rounded-lg border-2 border-slate-200 dark:border-slate-600 bg-white/50 dark:bg-slate-700/50 focus:border-blue-500 focus:ring-blue-500">

@@ -36,6 +36,7 @@ import {
 } from '@/lib/services/amortization'
 import { getCurrencySymbol, type Currency } from '@/lib/utils/currency-conversion'
 import type { SerializedDebt } from '@/types/debt-types'
+import { useDefaultCurrency } from '@/components/providers/default-currency-provider'
 
 export interface DebtFormData {
   name: string
@@ -78,7 +79,8 @@ function DebtForm({
   const [name, setName] = useState(debt?.name ?? '')
   const [principal, setPrincipal] = useState(debt ? String(debt.principal) : '')
   const [rate, setRate] = useState(debt ? String(debt.annualRatePct) : '')
-  const [currency, setCurrency] = useState(debt?.currency ?? 'GEL')
+  const defaultCurrency = useDefaultCurrency()
+  const [currency, setCurrency] = useState<string>(debt?.currency ?? defaultCurrency)
   const [firstDate, setFirstDate] = useState(
     format(debt ? new Date(debt.firstPaymentDate) : new Date(), 'yyyy-MM-dd')
   )

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExpenseListItem } from '@/types/expense-types'
 import { ExpenseForm } from './expense-form'
+import { DefaultCurrencyProvider } from '@/components/providers/default-currency-provider'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/actions/category-actions', () => ({
@@ -119,5 +120,37 @@ describe('ExpenseForm (edit mode)', () => {
 
     await waitForDataLoaded()
     expect(screen.getByPlaceholderText(NOTES_PLACEHOLDER)).toHaveValue('')
+  })
+})
+
+/** Text shown on the currency select's trigger (e.g. "$ USD - US Dollar"). */
+function currencyTriggerText() {
+  const trigger = screen
+    .getAllByRole('combobox')
+    .find((c) => /(GEL|USD|EUR) - /.test(c.textContent ?? ''))
+  return trigger?.textContent ?? ''
+}
+
+describe('ExpenseForm (create mode)', () => {
+  it("pre-selects the user's default currency", async () => {
+    render(
+      <DefaultCurrencyProvider currency="USD">
+        <ExpenseForm isOpen onClose={onClose} onSubmit={onSubmit} initialData={null} userId="user-1" />
+      </DefaultCurrencyProvider>
+    )
+
+    await waitForDataLoaded()
+    expect(currencyTriggerText()).toMatch(/USD - /)
+  })
+
+  it('keeps the expense currency when editing', async () => {
+    render(
+      <DefaultCurrencyProvider currency="USD">
+        <ExpenseForm isOpen onClose={onClose} onSubmit={onSubmit} initialData={EXPENSE} userId="user-1" />
+      </DefaultCurrencyProvider>
+    )
+
+    await waitForDataLoaded()
+    expect(currencyTriggerText()).toMatch(/GEL - /)
   })
 })

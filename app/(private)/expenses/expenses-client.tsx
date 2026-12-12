@@ -122,7 +122,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
         id: `temp-${Date.now()}`,
         title: data.title,
         amount: data.amount,
-        currency: data.currency || 'GEL',
+        currency: data.currency || defaultCurrency,
         category: data.category,
         icon: data.icon ?? null,
         isRecurring,

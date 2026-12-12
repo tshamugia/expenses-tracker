@@ -33,6 +33,7 @@ import {
 } from '@/lib/services/goal-math'
 import { getCurrencySymbol, type Currency } from '@/lib/utils/currency-conversion'
 import type { SerializedGoal } from '@/types/goal-types'
+import { useDefaultCurrency } from '@/components/providers/default-currency-provider'
 
 export interface GoalFormData {
   name: string
@@ -71,7 +72,8 @@ function GoalForm({
 
   const [name, setName] = useState(goal?.name ?? '')
   const [target, setTarget] = useState(goal ? String(goal.targetAmount) : '')
-  const [currency, setCurrency] = useState(goal?.currency ?? 'GEL')
+  const defaultCurrency = useDefaultCurrency()
+  const [currency, setCurrency] = useState<string>(goal?.currency ?? defaultCurrency)
   const [mode, setMode] = useState<Mode>(
     goal?.monthlyContribution != null && goal.targetDate == null
       ? 'contribution'

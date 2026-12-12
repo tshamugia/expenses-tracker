@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/messages/en.json'
 import { QuickAddExpenseDialog } from './quick-add-expense-dialog'
+import { DefaultCurrencyProvider } from '@/components/providers/default-currency-provider'
 
 const CATEGORIES = [
   { id: 'cat-1', categoryName: 'Food', color: '#10b981' },
@@ -82,5 +83,26 @@ describe('QuickAddExpenseDialog', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("starts in the user's default currency", async () => {
+    const user = userEvent.setup()
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <DefaultCurrencyProvider currency="USD">
+          <QuickAddExpenseDialog
+            open
+            onOpenChange={onOpenChange}
+            categories={CATEGORIES}
+            onSubmit={onSubmit}
+          />
+        </DefaultCurrencyProvider>
+      </NextIntlClientProvider>
+    )
+
+    await user.type(screen.getByLabelText('Amount'), '12')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ amount: 12, currency: 'USD' }))
   })
 })
