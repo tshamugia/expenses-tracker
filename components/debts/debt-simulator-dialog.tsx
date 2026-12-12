@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -64,6 +65,7 @@ function SimulatorBody({
   isApplying,
 }: Omit<DebtSimulatorDialogProps, 'open' | 'onOpenChange'>) {
   const t = useTranslations('DebtSimulator')
+  const dateLocale = useDateFnsLocale()
   const [type, setType] = useState<PrepaymentType>('extra_monthly')
   const [amount, setAmount] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -128,7 +130,7 @@ function SimulatorBody({
             })}
           </p>
           <p className="pt-1 text-sm text-muted-foreground">
-            {t('newEndDate', { date: format(result.newEndDate, 'MMM yyyy') })}
+            {t('newEndDate', { date: format(result.newEndDate, 'MMM yyyy', { locale: dateLocale }) })}
           </p>
         </div>
       ) : (
@@ -153,11 +155,11 @@ function SimulatorBody({
             <div className="space-y-1 text-sm">
               <p className="text-muted-foreground">
                 {t('currentEndDate', {
-                  date: currentEndDate ? format(currentEndDate, 'MMM yyyy') : '—',
+                  date: currentEndDate ? format(currentEndDate, 'MMM yyyy', { locale: dateLocale }) : '—',
                 })}
               </p>
               <p className="font-medium">
-                {t('newEndDate', { date: format(result.newEndDate, 'MMM yyyy') })}
+                {t('newEndDate', { date: format(result.newEndDate, 'MMM yyyy', { locale: dateLocale }) })}
               </p>
             </div>
           )}

@@ -19,14 +19,6 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/services/notification-service', () => ({
   notifyPastOrOverdueExpense: vi.fn(),
 }))
-vi.mock('@/lib/db/expense-queries', () => ({
-  findExpensesByUserId: vi.fn(),
-  findExpensesWithFilters: vi.fn(),
-  findExpenseById: vi.fn(),
-  findExpensesByDateRange: vi.fn(),
-  findOverdueExpenses: vi.fn(),
-  findExpenseCategories: vi.fn(),
-}))
 
 import {
   createExpenseForUser,

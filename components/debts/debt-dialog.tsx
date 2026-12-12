@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -76,6 +77,7 @@ function DebtForm({
   isSubmitting: boolean
 }) {
   const t = useTranslations('DebtDialog')
+  const dateLocale = useDateFnsLocale()
   const isEdit = !!debt
 
   const [name, setName] = useState(debt?.name ?? '')
@@ -324,7 +326,7 @@ function DebtForm({
               <p className="text-xs text-muted-foreground">{t('previewEndDate')}</p>
               <p className="font-semibold">
                 {preview.summary.endDate
-                  ? format(preview.summary.endDate, 'MMM yyyy')
+                  ? format(preview.summary.endDate, 'MMM yyyy', { locale: dateLocale })
                   : '—'}
               </p>
             </div>

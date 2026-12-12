@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { X, CreditCard } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { modalBackdrop, formFieldEntry } from '@/lib/animations/variants'
 import { validateCardNumber, detectCardBrand } from '@/lib/utils/card-validation'
 import type { PaymentCardListItem } from '@/types/payment-card-types'
@@ -36,16 +37,16 @@ export interface PaymentCardFormData {
 }
 
 const CARD_COLORS = [
-  { name: 'Blue', value: '#1e40af' },
-  { name: 'Purple', value: '#7c3aed' },
-  { name: 'Pink', value: '#db2777' },
-  { name: 'Red', value: '#dc2626' },
-  { name: 'Orange', value: '#ea580c' },
-  { name: 'Green', value: '#059669' },
-  { name: 'Teal', value: '#0d9488' },
-  { name: 'Slate', value: '#475569' },
-  { name: 'Black', value: '#18181b' },
-]
+  { name: 'blue', value: '#1e40af' },
+  { name: 'purple', value: '#7c3aed' },
+  { name: 'pink', value: '#db2777' },
+  { name: 'red', value: '#dc2626' },
+  { name: 'orange', value: '#ea580c' },
+  { name: 'green', value: '#059669' },
+  { name: 'teal', value: '#0d9488' },
+  { name: 'slate', value: '#475569' },
+  { name: 'black', value: '#18181b' },
+] as const
 
 export function PaymentCardForm({
   isOpen,
@@ -75,6 +76,7 @@ function PaymentCardFormContent({
   initialData,
   isLoading,
 }: Omit<PaymentCardFormProps, 'isOpen'>) {
+  const t = useTranslations('PaymentCardForm')
   const currentYear = new Date().getFullYear()
 
   const [formData, setFormData] = useState<PaymentCardFormData>(() => ({
@@ -103,19 +105,19 @@ function PaymentCardFormContent({
 
     // Cardholder name
     if (!formData.cardholderName.trim()) {
-      newErrors.cardholderName = 'Cardholder name is required'
+      newErrors.cardholderName = t('errors.nameRequired')
     } else if (formData.cardholderName.length < 2 || formData.cardholderName.length > 50) {
-      newErrors.cardholderName = 'Name must be 2-50 characters'
+      newErrors.cardholderName = t('errors.nameLength')
     }
 
     // Card number (only validate if not editing)
     if (!initialData) {
       const validation = validateCardNumber(formData.cardNumber)
       if (!validation.isValid) {
-        newErrors.cardNumber = validation.error || 'Invalid card number'
+        newErrors.cardNumber = validation.error || t('errors.invalidNumber')
       }
     } else if (formData.cardNumber.length !== 4) {
-      newErrors.cardNumber = 'Last 4 digits required'
+      newErrors.cardNumber = t('errors.lastFourRequired')
     }
 
     // Expiry date
@@ -124,9 +126,9 @@ function PaymentCardFormContent({
     const currentYearNow = currentDate.getFullYear()
 
     if (formData.expiryYear < currentYearNow) {
-      newErrors.expiryDate = 'Card is expired'
+      newErrors.expiryDate = t('errors.expired')
     } else if (formData.expiryYear === currentYearNow && formData.expiryMonth < currentMonth) {
-      newErrors.expiryDate = 'Card is expired'
+      newErrors.expiryDate = t('errors.expired')
     }
 
     setErrors(newErrors)
@@ -227,7 +229,7 @@ function PaymentCardFormContent({
                   <CreditCard className="h-5 w-5" />
                 </div>
                 <h2 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 sm:text-2xl">
-                  {initialData ? 'Edit Card' : 'Add Card'}
+                  {initialData ? t('editTitle') : t('addTitle')}
                 </h2>
               </div>
               <motion.button
@@ -250,16 +252,16 @@ function PaymentCardFormContent({
                 transition={{ delay: 0.1 }}
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Card Number <span className="text-red-500">*</span>
+                  {t('cardNumber')} <span className="text-red-500">*</span>
                   {cardBrand !== 'Unknown' && (
                     <span className="ml-2 text-xs text-blue-600 dark:text-blue-400">
-                      {cardBrand} detected
+                      {t('brandDetected', { brand: cardBrand })}
                     </span>
                   )}
                 </label>
                 <Input
                   type="text"
-                  placeholder={initialData ? 'Last 4 digits' : '1234 5678 9012 3456'}
+                  placeholder={initialData ? t('lastFourPlaceholder') : '1234 5678 9012 3456'}
                   value={formData.cardNumber}
                   onChange={handleCardNumberInput}
                   onBlur={() => handleFieldBlur('cardNumber')}
@@ -290,11 +292,11 @@ function PaymentCardFormContent({
                 transition={{ delay: 0.15 }}
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Cardholder Name <span className="text-red-500">*</span>
+                  {t('cardholderName')} <span className="text-red-500">*</span>
                 </label>
                 <Input
                   type="text"
-                  placeholder="John Doe"
+                  placeholder={t('cardholderPlaceholder')}
                   value={formData.cardholderName}
                   onChange={(e) => handleFieldChange('cardholderName', e.target.value)}
                   onBlur={() => handleFieldBlur('cardholderName')}
@@ -323,13 +325,13 @@ function PaymentCardFormContent({
                 transition={{ delay: 0.2 }}
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Expiry Date <span className="text-red-500">*</span>
+                  {t('expiryDate')} <span className="text-red-500">*</span>
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <Input
                       type="number"
-                      placeholder="MM"
+                      placeholder={t('monthPlaceholder')}
                       min="1"
                       max="12"
                       value={formData.expiryMonth}
@@ -344,7 +346,7 @@ function PaymentCardFormContent({
                   <div>
                     <Input
                       type="number"
-                      placeholder="YYYY"
+                      placeholder={t('yearPlaceholder')}
                       min={currentYear}
                       max={currentYear + 20}
                       value={formData.expiryYear}
@@ -376,11 +378,11 @@ function PaymentCardFormContent({
                 transition={{ delay: 0.25 }}
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Nickname <span className="text-slate-400">(Optional)</span>
+                  {t('nickname')} <span className="text-slate-400">{t('optional')}</span>
                 </label>
                 <Input
                   type="text"
-                  placeholder="e.g., Personal Card, Work Card"
+                  placeholder={t('nicknamePlaceholder')}
                   value={formData.nickname || ''}
                   onChange={(e) => handleFieldChange('nickname', e.target.value)}
                   className="w-full rounded-lg border-2 border-slate-200 dark:border-slate-600 bg-white/50 dark:bg-slate-700/50"
@@ -395,7 +397,7 @@ function PaymentCardFormContent({
                 transition={{ delay: 0.3 }}
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Card Color
+                  {t('color')}
                 </label>
                 <div className="grid grid-cols-5 gap-2">
                   {CARD_COLORS.map((colorOption) => (
@@ -409,7 +411,7 @@ function PaymentCardFormContent({
                           : 'hover:scale-105'
                       }`}
                       style={{ backgroundColor: colorOption.value }}
-                      aria-label={colorOption.name}
+                      aria-label={t(`colors.${colorOption.name}`)}
                     />
                   ))}
                 </div>
@@ -430,7 +432,7 @@ function PaymentCardFormContent({
                   disabled={isLoading}
                   className="h-11 flex-1 rounded-lg border-2 font-semibold"
                 >
-                  Cancel
+                  {t('cancel')}
                 </Button>
                 <motion.button
                   whileHover={{ scale: 1.02 }}
@@ -439,7 +441,7 @@ function PaymentCardFormContent({
                   disabled={isLoading}
                   className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-4 text-sm font-semibold text-white shadow-lg transition-all duration-200 hover:from-blue-700 hover:to-blue-600 hover:shadow-xl disabled:opacity-50 sm:text-base"
                 >
-                  {isLoading ? 'Saving...' : initialData ? 'Update Card' : 'Add Card'}
+                  {isLoading ? t('saving') : initialData ? t('update') : t('addTitle')}
                 </motion.button>
               </motion.div>
             </form>

@@ -5,12 +5,6 @@ export type ExpenseWithPayments = Expense & {
   payments: Payment[]
 }
 
-// Expense with payment card and payments (for query results)
-export type ExpenseWithRelationsData = Expense & {
-  payments: Payment[]
-  paymentCard: PaymentCard | null
-}
-
 // Serialized versions for Client Components (Decimal → number)
 export type SerializedPayment = Omit<Payment, 'amount'> & {
   amount: number
@@ -63,33 +57,4 @@ export interface ExpenseListItem {
   paymentCard: PaymentCardInfo | null
   /** Free-text notes; optional so list builders that don't need it can omit it */
   description?: string | null
-}
-
-export interface DashboardStats {
-  total: number
-  paid: number
-  pending: number
-  overdue: number
-  count: number
-}
-
-export interface CategoryData {
-  category: string
-  amount: number
-  count: number
-}
-
-export interface DashboardData {
-  expenses: ExpenseListItem[]
-  stats: DashboardStats
-  upcomingExpenses: ExpenseListItem[]
-  categoryData: CategoryData[]
-}
-
-// Filters for querying expenses
-export interface ExpenseFilters {
-  category?: string
-  isRecurring?: boolean
-  startDate?: Date
-  endDate?: Date
 }
