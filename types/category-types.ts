@@ -37,6 +37,8 @@ export interface CreateCategoryInput {
   color?: string
   kind?: CategoryKind
   monthlyLimit?: number | null
+  /** Currency of monthlyLimit; defaults to the user's default currency */
+  limitCurrency?: string
 }
 
 // Input for updating a category (null monthlyLimit clears the limit)
@@ -45,6 +47,8 @@ export interface UpdateCategoryInput {
   color?: string
   kind?: CategoryKind
   monthlyLimit?: number | null
+  /** Currency of monthlyLimit; defaults to the user's default currency when a limit is set */
+  limitCurrency?: string
 }
 
 // Action result wrapper

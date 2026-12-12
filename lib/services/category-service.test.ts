@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockPrisma } = vi.hoisted(() => ({
+const { mockPrisma, getDefaultCurrency } = vi.hoisted(() => ({
   mockPrisma: {
     category: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-    expense: { count: vi.fn() },
+    expense: { count: vi.fn(), updateMany: vi.fn() },
+    $transaction: vi.fn(),
   },
+  getDefaultCurrency: vi.fn(),
 }))
 
 vi.mock('@/lib/db/prisma', () => ({ default: mockPrisma }))
+vi.mock('@/lib/services/spend-status-service', () => ({ getDefaultCurrency }))
 
 import {
   createCategoryForUser,
@@ -26,6 +29,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   color: '#10b981',
   kind: 'VARIABLE',
   monthlyLimit: null,
+  limitCurrency: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
@@ -33,6 +37,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  getDefaultCurrency.mockResolvedValue('GEL')
 })
 
 describe('createCategoryForUser', () => {
@@ -70,7 +75,8 @@ describe('createCategoryForUser', () => {
     const r = await createCategoryForUser(USER, { categoryName: ' Food ', monthlyLimit: 300 })
 
     expect(mockPrisma.category.create).toHaveBeenCalledWith({
-      data: { userId: USER, categoryName: 'Food', color: '#3b82f6', kind: 'VARIABLE', monthlyLimit: 300 },
+      // the limit is stored with the user's default currency
+      data: { userId: USER, categoryName: 'Food', color: '#3b82f6', kind: 'VARIABLE', monthlyLimit: 300, limitCurrency: 'GEL' },
     })
     expect(r).toEqual({ ok: true, data: expect.objectContaining({ id: 'c1', monthlyLimit: 300 }) })
   })
@@ -107,7 +113,7 @@ describe('updateCategoryForUser', () => {
 
     expect(mockPrisma.category.update).toHaveBeenCalledWith({
       where: { id: 'c1' },
-      data: { categoryName: undefined, color: undefined, kind: 'FIXED', monthlyLimit: null },
+      data: { categoryName: undefined, color: undefined, kind: 'FIXED', monthlyLimit: null, limitCurrency: null },
     })
     expect(r.ok).toBe(true)
   })
@@ -115,6 +121,82 @@ describe('updateCategoryForUser', () => {
   it('validates the new limit', async () => {
     mockPrisma.category.findFirst.mockResolvedValue(row())
     expect(await updateCategoryForUser(USER, 'c1', { monthlyLimit: -5 })).toEqual({ ok: false, error: 'Limit must be greater than zero' })
+  })
+})
+
+describe('limit currency', () => {
+  it('stores an explicit limit currency on create and rejects an unsupported one', async () => {
+    mockPrisma.category.findFirst.mockResolvedValue(null)
+    mockPrisma.category.create.mockResolvedValue(row({ monthlyLimit: decimal(100), limitCurrency: 'USD' }))
+
+    const r = await createCategoryForUser(USER, { categoryName: 'Travel', monthlyLimit: 100, limitCurrency: 'USD' })
+
+    expect(mockPrisma.category.create.mock.calls[0][0].data.limitCurrency).toBe('USD')
+    expect(getDefaultCurrency).not.toHaveBeenCalled()
+    expect(r).toEqual({ ok: true, data: expect.objectContaining({ monthlyLimit: 100, limitCurrency: 'USD' }) })
+
+    expect(await createCategoryForUser(USER, { categoryName: 'X', monthlyLimit: 1, limitCurrency: 'BTC' })).toEqual({
+      ok: false,
+      error: 'Unsupported currency',
+    })
+  })
+
+  it('a category without a limit stores no currency', async () => {
+    mockPrisma.category.findFirst.mockResolvedValue(null)
+    mockPrisma.category.create.mockResolvedValue(row())
+
+    await createCategoryForUser(USER, { categoryName: 'Misc' })
+
+    expect(mockPrisma.category.create.mock.calls[0][0].data.limitCurrency).toBeNull()
+  })
+
+  it('a new limit on update takes the default currency; other updates leave it alone', async () => {
+    getDefaultCurrency.mockResolvedValue('EUR')
+    mockPrisma.category.findFirst.mockResolvedValue(row({ monthlyLimit: decimal(50), limitCurrency: 'GEL' }))
+    mockPrisma.category.update.mockResolvedValue(row())
+
+    await updateCategoryForUser(USER, 'c1', { monthlyLimit: 80 })
+    expect(mockPrisma.category.update.mock.calls[0][0].data).toMatchObject({ monthlyLimit: 80, limitCurrency: 'EUR' })
+
+    await updateCategoryForUser(USER, 'c1', { color: '#000000' })
+    expect(mockPrisma.category.update.mock.calls[1][0].data.limitCurrency).toBeUndefined()
+  })
+
+  it('serializeCategory fills a legacy limit (no currency) with the default currency', () => {
+    expect(serializeCategory(row({ monthlyLimit: decimal(200) }) as never, 'USD')).toMatchObject({
+      monthlyLimit: 200,
+      limitCurrency: 'USD',
+    })
+    expect(serializeCategory(row({ monthlyLimit: decimal(200), limitCurrency: 'EUR' }) as never, 'USD').limitCurrency).toBe('EUR')
+    expect(serializeCategory(row() as never, 'USD').limitCurrency).toBeNull()
+  })
+})
+
+describe('renaming a category', () => {
+  it('moves its fixed bills to the new name in the same transaction', async () => {
+    mockPrisma.category.findFirst.mockResolvedValueOnce(row()).mockResolvedValueOnce(null)
+    mockPrisma.category.update.mockReturnValue('category-update')
+    mockPrisma.expense.updateMany.mockReturnValue('expenses-update')
+    mockPrisma.$transaction.mockResolvedValue([row({ categoryName: 'Groceries' }), { count: 2 }])
+
+    const r = await updateCategoryForUser(USER, 'c1', { categoryName: 'Groceries' })
+
+    expect(r).toEqual({ ok: true, data: expect.objectContaining({ categoryName: 'Groceries' }) })
+    expect(mockPrisma.expense.updateMany).toHaveBeenCalledWith({
+      where: { userId: USER, category: 'Food' },
+      data: { category: 'Groceries' },
+    })
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(['category-update', 'expenses-update'])
+  })
+
+  it('does not touch expenses when the name is unchanged', async () => {
+    mockPrisma.category.findFirst.mockResolvedValueOnce(row()).mockResolvedValueOnce(null)
+    mockPrisma.category.update.mockResolvedValue(row())
+
+    await updateCategoryForUser(USER, 'c1', { categoryName: 'Food', color: '#000000' })
+
+    expect(mockPrisma.expense.updateMany).not.toHaveBeenCalled()
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
   })
 })
 

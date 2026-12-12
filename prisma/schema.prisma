@@ -519,6 +519,7 @@ model Category {
   color         String   @default("#3b82f6") // Default blue color
   kind          String   @default("VARIABLE") // "FIXED" | "VARIABLE"
   monthlyLimit  Decimal? @db.Decimal(12, 2)   // soft target; null = no limit
+  limitCurrency String?  // currency of monthlyLimit; null = the user's default currency
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

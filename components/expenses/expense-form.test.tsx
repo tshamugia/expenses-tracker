@@ -44,6 +44,7 @@ const HEALTH = {
   color: '#3b82f6',
   kind: 'VARIABLE',
   monthlyLimit: null,
+  limitCurrency: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 }

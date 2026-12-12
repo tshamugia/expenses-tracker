@@ -56,7 +56,7 @@ export const getUserCategories = cache(
         orderBy: { createdAt: 'desc' },
       })
 
-      return categories.map(serializeCategory)
+      return categories.map((c) => serializeCategory(c))
     } catch (error) {
       console.error('Error fetching categories:', error)
       return []
@@ -221,7 +221,7 @@ export async function getCategoriesWithSpend(): Promise<
 
     await ensureDefaultCategories(userId)
 
-    const [categories, { statuses }] = await Promise.all([
+    const [categories, { statuses, context }] = await Promise.all([
       prisma.category.findMany({
         where: { userId },
         orderBy: { createdAt: 'asc' },
@@ -233,8 +233,14 @@ export async function getCategoriesWithSpend(): Promise<
 
     const data: CategoryWithSpend[] = categories.map((category) => {
       const status = statusById.get(category.id)
+      const serialized = serializeCategory(category, context.defaultCurrency)
       return {
-        ...serializeCategory(category),
+        ...serialized,
+        // Spend is in the default currency, so the limit is shown (and
+        // edited) converted into it too
+        ...(status && serialized.monthlyLimit !== null
+          ? { monthlyLimit: status.limit, limitCurrency: context.defaultCurrency }
+          : {}),
         spent: status?.spent ?? 0,
         ratio: status?.ratio ?? null,
         level: status?.level ?? 'ok',

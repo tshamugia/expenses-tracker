@@ -651,12 +651,13 @@ export function registerExtrackerTools(server: McpServer): void {
     {
       title: 'Create category',
       description:
-        'Create an expense category. kind FIXED = mandatory line in the plan, VARIABLE (default) = variable target; monthlyLimit = soft limit that triggers 80%/100% warnings. Names are unique per user. Requires the write scope.',
+        'Create an expense category. kind FIXED = mandatory line in the plan, VARIABLE (default) = variable target; monthlyLimit = soft limit that triggers 80%/100% warnings, in limitCurrency (default: the user\'s default currency). Names are unique per user. Requires the write scope.',
       inputSchema: z.object({
         name: z.string().trim().min(1).max(50),
         color: HEX_COLOR.optional(),
         kind: CATEGORY_KIND.optional(),
         monthlyLimit: MONEY.optional(),
+        limitCurrency: CURRENCY.optional(),
       }),
       readOnly: false,
     },
@@ -667,13 +668,15 @@ export function registerExtrackerTools(server: McpServer): void {
     'update_category',
     {
       title: 'Update category',
-      description: 'Rename a category or change its colour, kind or monthly limit (null clears the limit). Requires the write scope.',
+      description:
+        "Rename a category (its fixed bills move with it) or change its colour, kind or monthly limit (null clears the limit). A new limit is in limitCurrency, default the user's default currency. Requires the write scope.",
       inputSchema: z.object({
         categoryId: UUID,
         name: z.string().trim().min(1).max(50).optional(),
         color: HEX_COLOR.optional(),
         kind: CATEGORY_KIND.optional(),
         monthlyLimit: MONEY.nullable().optional(),
+        limitCurrency: CURRENCY.optional(),
       }),
       readOnly: false,
     },

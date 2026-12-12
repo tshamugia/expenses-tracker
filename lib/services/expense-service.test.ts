@@ -12,6 +12,9 @@ const { mockPrisma } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/db/prisma', () => ({ default: mockPrisma }))
+vi.mock('@/lib/services/spend-status-service', () => ({
+  getDefaultCurrency: vi.fn().mockResolvedValue('EUR'),
+}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/services/notification-service', () => ({
   notifyPastOrOverdueExpense: vi.fn(),
@@ -162,6 +165,17 @@ describe('payment card ownership', () => {
 
     expect(result).toEqual({ success: false, error: 'Payment card not found or access denied' })
     expect(mockPrisma.expense.update).not.toHaveBeenCalled()
+  })
+
+  it("createExpenseForUser defaults the currency to the user's default currency", async () => {
+    mockPrisma.expense.create.mockResolvedValue({ id: 'exp-3' })
+    mockPrisma.expense.findUnique.mockResolvedValue({ ...EXPENSE, id: 'exp-3', payments: [] })
+
+    await createExpenseForUser(USER_ID, { title: 'Gym', amount: 50 })
+    expect(mockPrisma.expense.create.mock.calls[0][0].data.currency).toBe('EUR')
+
+    await createExpenseForUser(USER_ID, { title: 'Gym', amount: 50, currency: 'GEL' })
+    expect(mockPrisma.expense.create.mock.calls[1][0].data.currency).toBe('GEL')
   })
 
   it('createExpenseForUser writes the given user, not one from the input', async () => {
