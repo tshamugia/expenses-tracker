@@ -107,5 +107,5 @@ export async function verifyToken(
     console.error('Failed to bump MCP token lastUsedAt:', error)
   }
 
-  return { userId: token.userId, scopes: token.scopes, tokenId: token.id }
+  return { userId: token.userId, scopes: token.scopes, tokenId: token.id, tokenName: token.name }
 }

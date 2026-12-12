@@ -6,9 +6,11 @@ import { CurrencySettings } from '@/components/settings/currency-settings'
 import { LanguageSettings } from '@/components/settings/language-settings'
 import { SubscriptionPlans } from '@/components/settings/subscription-plans'
 import { McpTokensSettings } from '@/components/settings/mcp-tokens-settings'
+import { ClaudeActivitySettings } from '@/components/settings/claude-activity-settings'
 import { getUserSettings, getSubscriptionPlans } from '@/lib/actions/settings-actions'
 import { listMcpTokens } from '@/lib/actions/mcp-token-actions'
 import { listConnectedApps } from '@/lib/actions/mcp-oauth-actions'
+import { listClaudeActivity } from '@/lib/actions/mcp-activity-actions'
 import { resolveMcpResourceUrl } from '@/lib/services/mcp-oauth'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,11 +23,12 @@ export const metadata = {
 export const dynamic = 'force-dynamic'
 
 async function SettingsContent() {
-  const [settingsResult, plansResult, tokensResult, appsResult] = await Promise.all([
+  const [settingsResult, plansResult, tokensResult, appsResult, activityResult] = await Promise.all([
     getUserSettings(),
     getSubscriptionPlans(),
     listMcpTokens(),
     listConnectedApps(),
+    listClaudeActivity(1),
   ])
 
   if (!settingsResult.success) {
@@ -72,6 +75,9 @@ async function SettingsContent() {
         connectedApps={appsResult.success ? appsResult.data : []}
         mcpUrl={resolveMcpResourceUrl()}
       />
+
+      {/* Claude activity: audit log of MCP writes */}
+      <ClaudeActivitySettings initial={activityResult.success ? activityResult.data : null} />
 
       {/* Subscription Plans */}
       <SubscriptionPlans

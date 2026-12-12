@@ -608,6 +608,23 @@
     "disconnect": "გათიშვა",
     "disconnected": "აპლიკაცია გაითიშა"
   },
+  "ClaudeActivity": {
+    "title": "Claude-ის აქტივობა",
+    "description": "ყველა ცვლილება, რომლის გაკეთებაც AI ასისტენტმა MCP წვდომით სცადა: რა მოითხოვა, რომელი კავშირით და რით დასრულდა.",
+    "empty": "აქტივობა ჯერ არ არის. Claude-ის ცვლილებები აქ გამოჩნდება.",
+    "loadError": "აქტივობის ჟურნალი ვერ ჩაიტვირთა.",
+    "byClient": "შემსრულებელი: {client}",
+    "byYou": "შემსრულებელი: თქვენ",
+    "newer": "უფრო ახალი",
+    "older": "უფრო ძველი",
+    "pageOf": "გვერდი {page} / {total}",
+    "result": {
+      "SUCCESS": "შესრულდა",
+      "REJECTED": "უარყოფილია",
+      "PENDING_CONFIRMATION": "ელოდება დადასტურებას",
+      "ERROR": "ვერ შესრულდა"
+    }
+  },
   "OAuthConsent": {
     "title": "{client} ითხოვს წვდომას თქვენს ExtraTracker მონაცემებზე",
     "signedInAs": "შესული ხართ როგორც {email}",
