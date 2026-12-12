@@ -39,6 +39,7 @@ model User {
   mcpAccessTokens McpAccessToken[]
   mcpOAuthGrants  McpOAuthGrant[]
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
+  incomeAccrualSkips IncomeAccrualSkip[]
 }
 
 // Legacy table from an earlier auth implementation; still present on the live
@@ -182,6 +183,20 @@ model Transaction {
   @@index([userId, date])
   @@index([userId, type, date])
   @@unique([userId, externalId]) // dedup in Phase 6
+}
+
+// A stable-income accrual the user deleted from the ledger. Its key
+// (`auto:<sourceId>:<yyyy-MM>`, the deleted transaction's externalId) is
+// skipped by the auto-accrual so the deleted salary is not booked again.
+model IncomeAccrualSkip {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  externalId String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId])
 }
 
 model IncomeSource {

@@ -7,6 +7,8 @@
  * Idempotency: each accrual carries a deterministic externalId
  * (`auto:<sourceId>:<yyyy-MM>`); the Transaction @@unique([userId, externalId])
  * constraint plus createMany({ skipDuplicates }) makes re-runs and races safe.
+ * Deleting an accrual from the ledger records its key in IncomeAccrualSkip,
+ * so that month is not booked again.
  * Runs lazily on /income page load and daily via the notification cron.
  */
 
@@ -32,9 +34,12 @@ export interface DueAccrual {
   externalId: string
 }
 
+/** Prefix of every accrual key (the transaction's externalId). */
+export const ACCRUAL_KEY_PREFIX = 'auto:'
+
 /** Deterministic dedup key for one source + month (monthIndex is 0-based). */
 export function accrualKey(sourceId: string, year: number, monthIndex: number): string {
-  return `auto:${sourceId}:${year}-${String(monthIndex + 1).padStart(2, '0')}`
+  return `${ACCRUAL_KEY_PREFIX}${sourceId}:${year}-${String(monthIndex + 1).padStart(2, '0')}`
 }
 
 /** Accrual date within a month: expected day clamped to the month length (1st when unset). */
@@ -112,13 +117,21 @@ export async function accrueStableIncomeForUser(
   })
   if (sources.length === 0) return 0
 
-  const existing = await prisma.transaction.findMany({
-    where: { userId, entrySource: 'AUTO', externalId: { startsWith: 'auto:' } },
-    select: { externalId: true },
-  })
-  const existingKeys = new Set(
-    existing.map((t) => t.externalId).filter((id): id is string => id !== null)
-  )
+  const [existing, skipped] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { userId, entrySource: 'AUTO', externalId: { startsWith: ACCRUAL_KEY_PREFIX } },
+      select: { externalId: true },
+    }),
+    // Accruals the user deleted from the ledger stay deleted
+    prisma.incomeAccrualSkip.findMany({
+      where: { userId },
+      select: { externalId: true },
+    }),
+  ])
+  const existingKeys = new Set([
+    ...existing.map((t) => t.externalId).filter((id): id is string => id !== null),
+    ...skipped.map((s) => s.externalId),
+  ])
 
   const due = computeDueAccruals({
     sources: sources.map((s) => ({
