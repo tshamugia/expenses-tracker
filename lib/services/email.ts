@@ -20,6 +20,22 @@ function getResendClient(): Resend {
   return resendInstance
 }
 
+/**
+ * Sender used when EMAIL_FROM is not set. Resend's shared test address only
+ * delivers to the Resend account owner, so production must set EMAIL_FROM to
+ * an address on a domain verified in Resend.
+ */
+export const DEFAULT_EMAIL_FROM = 'ExtraTracker <onboarding@resend.dev>'
+
+/**
+ * Sender ("from") for every outgoing email: EMAIL_FROM, or the default above
+ * when the variable is unset or blank. Read per call so a changed env applies
+ * without a module reload.
+ */
+export function getEmailFrom(): string {
+  return process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM
+}
+
 // Export for backward compatibility (lazy initialization)
 const resend = new Proxy({} as Resend, {
   get(_target, prop) {
@@ -72,7 +88,7 @@ export async function sendPasswordResetEmail({
     }
 
     const { error } = await resend.emails.send({
-      from: 'ExtraTracker <onboarding@resend.dev>',
+      from: getEmailFrom(),
       to: [email],
       subject: 'Reset Your Password - ExtraTracker',
       html: `
@@ -184,7 +200,7 @@ export async function sendVerificationEmail({
     }
 
     const { error } = await resend.emails.send({
-      from: 'ExtraTracker <onboarding@resend.dev>',
+      from: getEmailFrom(),
       to: [email],
       subject: 'Verify Your Email - ExtraTracker',
       html: `
@@ -318,7 +334,7 @@ export async function sendPaymentReminderEmail({
     const urgencyText = daysUntilDue === 0 ? 'Due Today!' : daysUntilDue === 1 ? 'Due Tomorrow!' : `Due in ${daysUntilDue} days`
 
     const { error } = await resend.emails.send({
-      from: 'ExtraTracker <onboarding@resend.dev>',
+      from: getEmailFrom(),
       to: [email],
       subject: `Payment Reminder: ${expenseTitle} - ${urgencyText}`,
       html: `
@@ -491,7 +507,7 @@ export async function sendCategoryLimitEmail({
     }
 
     const { error } = await resend.emails.send({
-      from: 'ExtraTracker <onboarding@resend.dev>',
+      from: getEmailFrom(),
       to: [email],
       subject,
       html: `
@@ -565,7 +581,7 @@ export async function sendGoalMilestoneEmail({
     }
 
     const { error } = await resend.emails.send({
-      from: 'ExtraTracker <onboarding@resend.dev>',
+      from: getEmailFrom(),
       to: [email],
       subject,
       html: `

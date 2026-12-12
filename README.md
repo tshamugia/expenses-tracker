@@ -92,6 +92,7 @@ GOOGLE_CLIENT_SECRET=your-client-secret
 
 # Email (Optional - logs to console if not set)
 RESEND_API_KEY=your-resend-key
+EMAIL_FROM="ExtraTracker <noreply@your-verified-domain.com>"
 
 # Cron Job (Production only)
 CRON_SECRET=your-cron-secret
@@ -160,6 +161,7 @@ npm run prisma:seed      # Seed demo data
 | `GOOGLE_CLIENT_ID` | ✅ | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | ✅ | Google OAuth client secret |
 | `RESEND_API_KEY` | ❌ | Email service key (logs to console if not set) |
+| `EMAIL_FROM` | ❌ | Sender address on a Resend-verified domain (defaults to `onboarding@resend.dev`, which only reaches the Resend account owner) |
 | `CRON_SECRET` | ❌ | Cron job auth token (production only) |
 
 ---
