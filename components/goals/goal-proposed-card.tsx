@@ -12,6 +12,7 @@
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Check, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,13 +34,14 @@ export function GoalProposedCard({
   isBusy,
 }: GoalProposedCardProps) {
   const t = useTranslations('Goals')
+  const dateLocale = useDateFnsLocale()
   const { goal, progress, whatIf } = item
   const symbol = getCurrencySymbol(goal.currency as Currency)
 
   const monthly =
     goal.monthlyContribution ?? progress.requiredMonthly ?? null
   const payoff = progress.projectedDate
-    ? format(new Date(progress.projectedDate), 'MMM yyyy')
+    ? format(new Date(progress.projectedDate), 'MMM yyyy', { locale: dateLocale })
     : progress.monthsLeft != null
       ? t('payoffMonths', { months: progress.monthsLeft })
       : null

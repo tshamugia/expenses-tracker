@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { formatDistanceToNow } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import {
   Info,
   CheckCircle2,
@@ -71,6 +72,7 @@ const notificationColors: Record<
 }
 
 export function NotificationItem({ notification }: NotificationItemProps) {
+  const dateLocale = useDateFnsLocale()
   const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -133,6 +135,7 @@ export function NotificationItem({ notification }: NotificationItemProps) {
             <p className="text-xs text-muted-foreground">
               {formatDistanceToNow(new Date(notification.createdAt), {
                 addSuffix: true,
+                locale: dateLocale,
               })}
             </p>
             <span className="text-xs text-primary flex items-center gap-1">
