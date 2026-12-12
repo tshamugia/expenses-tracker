@@ -115,7 +115,7 @@ Set on the Railway **extracker** service (`railway variables --set '<KEY>=<VALUE
 | `AUTH_SECRET` | `openssl rand -base64 32` |
 | `AUTH_URL` / `NEXTAUTH_URL` | the generated Railway domain (https) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from Google Cloud Console |
-| `CRON_SECRET` | `openssl rand -base64 32` |
+| `CRON_SECRET` | `openssl rand -base64 32` — sent by the scheduler that calls the cron endpoint (`docs/cron.md`) |
 | `RESEND_API_KEY` | optional (console-logs emails if unset) |
 | `EMAIL_FROM` | sender on a Resend-verified domain, e.g. `ExtraTracker <noreply@your-domain>`; if unset falls back to `onboarding@resend.dev`, which only delivers to the Resend account owner |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | optional (`npx web-push generate-vapid-keys`) |
@@ -150,6 +150,9 @@ After setting the Google vars, add the production callback URL in Google Cloud C
    # {"status":"healthy","database":"connected", ...}
    ```
 5. Confirm migrations: `railway run --service extracker npx prisma migrate status` → all applied.
+6. Scheduled jobs: make sure something calls `POST https://<railway-domain>/api/cron/send-notifications`
+   with `Authorization: Bearer <CRON_SECRET>` hourly — a separate Railway cron service or an external
+   scheduler, never a cron schedule on the web service itself. Setup and checks: `docs/cron.md`.
 
 ## 6. Rollback
 

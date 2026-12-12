@@ -34,17 +34,27 @@ async function activeUserIds(): Promise<string[]> {
 
 /**
  * Generate the current month's plan for every active user and send the digest.
- * Skips users whose month is already confirmed/closed. Returns how many plans
- * were generated. Per-user failures are logged, never fatal.
+ * Skips users who already have a plan for the month (any status: opened the
+ * app, already generated, or closed), so a catch-up run later in the month
+ * never regenerates a plan the user is living by or re-sends the digest.
+ * Returns how many plans were generated. Per-user failures are logged, never
+ * fatal.
  */
 export async function generateMonthlyPlansForAllUsers(
   now: Date = new Date()
 ): Promise<number> {
   const month = toMonthKey(now)
   const userIds = await activeUserIds()
+  if (userIds.length === 0) return 0
+  const existing = await prisma.monthlyPlan.findMany({
+    where: { month, userId: { in: userIds } },
+    select: { userId: true },
+  })
+  const hasPlan = new Set(existing.map((p) => p.userId))
   let generated = 0
 
   for (const userId of userIds) {
+    if (hasPlan.has(userId)) continue
     try {
       const gen = await generatePlanForUser(userId, month)
       if (gen.skipped || !gen.planId) continue
