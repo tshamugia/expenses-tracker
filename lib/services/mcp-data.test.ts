@@ -112,10 +112,13 @@ vi.mock('@/lib/services/payment-card-service', () => mockCardSvc)
 import {
   MCP_DEFAULT_LIST,
   MCP_MAX_LIST,
+  MCP_ENTRY_SOURCE,
   mcpAddTransaction,
+  mcpApplyPrepayment,
   mcpArchiveGoal,
   mcpCloseMonth,
   mcpConfirmPlan,
+  mcpContributeToGoal,
   mcpCreateCategory,
   mcpCreateExpense,
   mcpCreatePaymentCard,
@@ -421,7 +424,7 @@ describe('resolveCategoryId / mcpAddTransaction', () => {
       where: { userId: USER, categoryName: { equals: 'food', mode: 'insensitive' } },
       select: { id: true },
     })
-    expect(mockQuickAdd).toHaveBeenCalledWith(USER, expect.objectContaining({ amount: 18, categoryId: 'c1' }))
+    expect(mockQuickAdd).toHaveBeenCalledWith(USER, expect.objectContaining({ amount: 18, categoryId: 'c1' }), 'CLAUDE')
     expect(r).toEqual({ ok: true, data: { transaction: { id: 't1' } } })
   })
 
@@ -436,7 +439,7 @@ describe('resolveCategoryId / mcpAddTransaction', () => {
     const r = await mcpAddTransaction(USER, { amount: 18, categoryId: 'foreign' })
 
     expect(mockPrisma.category.findFirst).not.toHaveBeenCalled()
-    expect(mockQuickAdd).toHaveBeenCalledWith(USER, expect.objectContaining({ categoryId: 'foreign' }))
+    expect(mockQuickAdd).toHaveBeenCalledWith(USER, expect.objectContaining({ categoryId: 'foreign' }), 'CLAUDE')
     expect(r).toEqual({ ok: false, error: 'Category not found or access denied' })
   })
 })
@@ -470,7 +473,12 @@ describe('mcpRecordIncome', () => {
       where: { userId: USER, name: { equals: 'Freelance', mode: 'insensitive' } },
       select: { id: true },
     })
-    expect(mockIncome.recordIncomeForUser).toHaveBeenCalledWith(USER, expect.objectContaining({ amount: 100, incomeSourceId: 's1' }))
+    expect(mockIncome.recordIncomeForUser).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ amount: 100, incomeSourceId: 's1' }),
+      undefined,
+      'CLAUDE'
+    )
   })
 
   it('reports an unknown source name and allows one-off income without a source', async () => {
@@ -479,7 +487,12 @@ describe('mcpRecordIncome', () => {
 
     mockIncome.recordIncomeForUser.mockResolvedValue({ ok: true, data: { monthTotal: 5 } })
     await mcpRecordIncome(USER, { amount: 5 })
-    expect(mockIncome.recordIncomeForUser).toHaveBeenLastCalledWith(USER, expect.objectContaining({ incomeSourceId: undefined }))
+    expect(mockIncome.recordIncomeForUser).toHaveBeenLastCalledWith(
+      USER,
+      expect.objectContaining({ incomeSourceId: undefined }),
+      undefined,
+      'CLAUDE'
+    )
   })
 })
 
@@ -493,7 +506,7 @@ describe('goal / category wrappers', () => {
       ok: false,
       error: 'Cannot withdraw more than the saved amount',
     })
-    expect(mockGoalSvc.withdrawFromGoalForUser).toHaveBeenCalledWith(USER, 'g1', { amount: 50, reason: 'car' })
+    expect(mockGoalSvc.withdrawFromGoalForUser).toHaveBeenCalledWith(USER, 'g1', { amount: 50, reason: 'car' }, undefined, 'CLAUDE')
   })
 
   it('category wrappers map name ↔ categoryName and return the compact item', async () => {
@@ -523,6 +536,35 @@ describe('goal / category wrappers', () => {
   })
 })
 
+describe('ledger writes are attributed to Claude (entrySource CLAUDE)', () => {
+  it('uses the CLAUDE entry source constant', () => {
+    expect(MCP_ENTRY_SOURCE).toBe('CLAUDE')
+  })
+
+  it('mcpContributeToGoal passes CLAUDE to the goal service', async () => {
+    mockGoalSvc.contributeToGoalForUser.mockResolvedValue({ ok: true, data: { achieved: false } })
+
+    const r = await mcpContributeToGoal(USER, 'g1', { amount: 200 })
+
+    expect(mockGoalSvc.contributeToGoalForUser).toHaveBeenCalledWith(USER, 'g1', { amount: 200 }, undefined, 'CLAUDE')
+    expect(r).toEqual({ ok: true, data: { achieved: false } })
+  })
+
+  it('mcpApplyPrepayment passes CLAUDE to the debt service', async () => {
+    mockDebtSvc.applyPrepaymentForUser.mockResolvedValue({ ok: true, data: { monthsSaved: 3 } })
+
+    await mcpApplyPrepayment(USER, 'd1', { type: 'lump_sum', amount: 1000 })
+
+    expect(mockDebtSvc.applyPrepaymentForUser).toHaveBeenCalledWith(
+      USER,
+      'd1',
+      { type: 'lump_sum', amount: 1000 },
+      undefined,
+      'CLAUDE'
+    )
+  })
+})
+
 describe('mcpRecordDebtPayment', () => {
   it('requires a schedule item or a debt id', async () => {
     expect(await mcpRecordDebtPayment(USER, {})).toEqual({ ok: false, error: 'Provide scheduleItemId or debtId' })
@@ -539,7 +581,13 @@ describe('mcpRecordDebtPayment', () => {
       orderBy: { seq: 'asc' },
       select: { id: true },
     })
-    expect(mockDebtSvc.recordDebtPaymentForUser).toHaveBeenCalledWith(USER, 'item-3', { amount: 100, paidAt: undefined })
+    expect(mockDebtSvc.recordDebtPaymentForUser).toHaveBeenCalledWith(
+      USER,
+      'item-3',
+      { amount: 100, paidAt: undefined },
+      undefined,
+      'CLAUDE'
+    )
     expect(r).toEqual({ ok: true, data: { paidOff: false, debtId: 'd1', scheduleItemId: 'item-3' } })
   })
 
