@@ -44,7 +44,8 @@ describe('ConsentForm', () => {
     expect(screen.getByText(/me@example.com/)).toBeInTheDocument()
     expect(screen.getByTestId('redirect-host')).toHaveTextContent('claude.ai')
     expect(screen.getByText('Read your finances')).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Add expenses and transactions' })).toBeChecked()
+    // Write is requested but not pre-selected.
+    expect(screen.getByRole('switch', { name: 'Add expenses and transactions' })).not.toBeChecked()
     expect(screen.queryByText(/local address/)).not.toBeInTheDocument()
   })
 
@@ -54,17 +55,27 @@ describe('ConsentForm', () => {
     expect(screen.getByText(/local address/)).toBeInTheDocument()
   })
 
-  it('approves with write when the toggle is on and follows the redirect', async () => {
+  it('approves read-only by default and follows the redirect', async () => {
     const user = userEvent.setup()
     renderForm()
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://claude.ai/cb?code=1'))
+    expect(approveAuthorization).toHaveBeenCalledWith(PARAMS, { allowWrite: false })
+  })
+
+  it('approves with write once the user turns the toggle on', async () => {
+    const user = userEvent.setup()
+    renderForm()
+    await user.click(screen.getByRole('switch'))
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://claude.ai/cb?code=1'))
     expect(approveAuthorization).toHaveBeenCalledWith(PARAMS, { allowWrite: true })
   })
 
-  it('lets the user withhold write access', async () => {
+  it('lets the user turn write access back off', async () => {
     const user = userEvent.setup()
     renderForm()
+    await user.click(screen.getByRole('switch'))
     await user.click(screen.getByRole('switch'))
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(approveAuthorization).toHaveBeenCalledWith(PARAMS, { allowWrite: false }))

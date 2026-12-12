@@ -83,7 +83,9 @@ do `auth()` → builder → `revalidatePath`):
 - `MCP_TOKEN_PEPPER` **must** be set in every environment. Without it the route
   fails closed (every request → 401).
 - Failed authentications are rate-limited per client address
-  (`x-forwarded-for`): 20 failures per minute → `429` with `Retry-After`.
+  (right-most `x-forwarded-for` hop, i.e. the one Railway's proxy appends):
+  20 failures per minute → `429` with `Retry-After`. A successful request
+  does not reset the count; the window simply expires.
 - Tools resolve `userId` **only** from the verified token
   (`ctx.http.authInfo.extra`); a `userId` in tool arguments is never trusted.
 
@@ -299,7 +301,8 @@ Generate a token in **Settings → MCP access**, then:
 2. URL: `https://extracker-production.up.railway.app/api/mcp`. Leave OAuth
    Client ID / Secret empty (Claude registers itself).
 3. Click *Connect* → sign in to ExtraTracker if asked → review the consent
-   card (toggle off *Add expenses and transactions* for read-only) → *Approve*.
+   card (*Add expenses and transactions* is off by default; turn it on to allow
+   writes) → *Approve*.
 4. The connection shows up in ExtraTracker under *Settings → MCP access →
    Connected apps*, where it can be disconnected at any time.
 

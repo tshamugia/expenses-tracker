@@ -1,3 +1,5 @@
+import { clientIpFromHeaders } from '@/lib/utils/rate-limit-keys'
+
 /**
  * Minimal in-memory failure-count rate limiter (fixed window per key).
  * Used by app/api/mcp to blunt token brute-forcing: after `max` failed
@@ -11,6 +13,8 @@
 export interface RateLimiterOptions {
   windowMs: number
   max: number
+  /** Hard cap on tracked keys; expired windows are pruned, then the oldest evicted. */
+  maxKeys?: number
 }
 
 export interface RateLimitDecision {
@@ -31,15 +35,39 @@ export interface RateLimiter {
   isBlocked(key: string, now?: number): RateLimitDecision
   /** Record a failed attempt for `key`; returns the resulting decision. */
   recordFailure(key: string, now?: number): RateLimitDecision
-  /** Forget `key` (e.g. after a successful authentication). */
+  /**
+   * Forget `key`. Not called on successful authentication: a client could
+   * otherwise interleave valid requests to reset its failure count.
+   */
   clear(key: string): void
   /** Drop expired windows to keep memory bounded. */
   prune(now?: number): void
+  /** Number of tracked keys (for tests / diagnostics). */
+  size(): number
 }
 
-export function createRateLimiter({ windowMs, max }: RateLimiterOptions): RateLimiter {
-  if (windowMs <= 0 || max <= 0) throw new Error('windowMs and max must be positive')
+const DEFAULT_MAX_KEYS = 10_000
+
+export function createRateLimiter({ windowMs, max, maxKeys = DEFAULT_MAX_KEYS }: RateLimiterOptions): RateLimiter {
+  if (windowMs <= 0 || max <= 0 || maxKeys <= 0) throw new Error('windowMs, max and maxKeys must be positive')
   const state = new Map<string, WindowState>()
+
+  const prune = (now: number) => {
+    for (const [key, s] of state) {
+      if (now - s.windowStart >= windowMs) state.delete(key)
+    }
+  }
+
+  /** Make room for one new key: sweep expired windows, then evict the oldest. */
+  const makeRoom = (now: number) => {
+    if (state.size < maxKeys) return
+    prune(now)
+    while (state.size >= maxKeys) {
+      const oldest = state.keys().next().value
+      if (oldest === undefined) break
+      state.delete(oldest)
+    }
+  }
 
   const live = (key: string, now: number): WindowState | null => {
     const s = state.get(key)
@@ -62,25 +90,31 @@ export function createRateLimiter({ windowMs, max }: RateLimiterOptions): RateLi
       return decision(live(key, now))
     },
     recordFailure(key, now = Date.now()) {
-      const s = live(key, now) ?? { count: 0, windowStart: now }
+      let s = live(key, now)
+      if (!s) {
+        makeRoom(now)
+        s = { count: 0, windowStart: now }
+        state.set(key, s)
+      }
       s.count += 1
-      state.set(key, s)
       return decision(s)
     },
     clear(key) {
       state.delete(key)
     },
     prune(now = Date.now()) {
-      for (const [key, s] of state) {
-        if (now - s.windowStart >= windowMs) state.delete(key)
-      }
+      prune(now)
+    },
+    size() {
+      return state.size
     },
   }
 }
 
-/** Best-effort client address for rate-limit keys (Railway sets x-forwarded-for). */
+/**
+ * Best-effort client address for rate-limit keys: the right-most
+ * X-Forwarded-For hop (appended by Railway's edge proxy), then X-Real-IP.
+ */
 export function clientKeyFromRequest(req: Request): string {
-  const fwd = req.headers.get('x-forwarded-for')
-  if (fwd) return fwd.split(',')[0].trim() || 'unknown'
-  return req.headers.get('x-real-ip') ?? 'unknown'
+  return clientIpFromHeaders(req.headers)
 }
