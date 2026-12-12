@@ -96,7 +96,7 @@ export function ExpenseForm({
         // Fetch categories
         setIsFetchingCategories(true)
         try {
-          const fetchedCategories = await getUserCategories(userId)
+          const fetchedCategories = await getUserCategories()
           setCategories(fetchedCategories)
         } catch (error) {
           console.error('Error fetching categories:', error)
@@ -252,7 +252,6 @@ export function ExpenseForm({
     setIsCreatingCategory(true)
     try {
       const result = await createCategory({
-        userId,
         categoryName: data.categoryName,
         color: data.color,
       })

@@ -1,7 +1,7 @@
 'use server'
 
 import { hash, compare } from 'bcryptjs'
-import { signIn } from '@/auth'
+import { auth, signIn } from '@/auth'
 import prisma from '@/lib/db/prisma'
 import { revalidatePath } from 'next/cache'
 import { AuthError } from 'next-auth'
@@ -20,13 +20,32 @@ export type ActionResult<T = void> =
   | { success: false; error: string; code?: string }
 
 /**
- * Set password for a user (for Google OAuth users or password reset)
+ * Set the first password for the signed-in user (e.g. a Google OAuth user).
+ * Only allowed while the account has no password yet; changing an existing
+ * password goes through changePassword (current password required) or the
+ * emailed reset code.
  */
 export async function setUserPassword(
-  userId: string,
   password: string
 ): Promise<ActionResult> {
   try {
+    const session = await auth()
+    const userId = session?.user?.id
+    if (!userId) {
+      return { success: false, error: 'Unauthorized' }
+    }
+
+    const current = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { hasSetPassword: true, password: true },
+    })
+    if (!current) {
+      return { success: false, error: 'Unauthorized' }
+    }
+    if (current.hasSetPassword || current.password) {
+      return { success: false, error: 'Password is already set' }
+    }
+
     // Validate password strength
     const validation = validatePassword(password)
     if (!validation.isValid) {

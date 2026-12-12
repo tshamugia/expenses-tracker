@@ -28,6 +28,14 @@ import type {
   CategoryActionResult,
 } from '@/types/category-types'
 
+const UNAUTHORIZED = { success: false as const, error: 'Unauthorized' }
+
+/** Server Actions are public endpoints: the user always comes from the session. */
+async function sessionUserId(): Promise<string | null> {
+  const session = await auth()
+  return session?.user?.id ?? null
+}
+
 function revalidateCategoryPages(): void {
   revalidatePath('/categories')
   revalidatePath('/expenses')
@@ -35,12 +43,14 @@ function revalidateCategoryPages(): void {
 }
 
 /**
- * Get all categories for a user
+ * Get all categories of the signed-in user
  * Business logic: Fetch and sort by creation date
  */
 export const getUserCategories = cache(
-  async (userId: string): Promise<SerializedCategory[]> => {
+  async (): Promise<SerializedCategory[]> => {
     try {
+      const userId = await sessionUserId()
+      if (!userId) return []
       const categories = await prisma.category.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
@@ -59,8 +69,10 @@ export const getUserCategories = cache(
  * Business logic: Validate ownership
  */
 export const getCategoryById = cache(
-  async (categoryId: string, userId: string): Promise<SerializedCategory | null> => {
+  async (categoryId: string): Promise<SerializedCategory | null> => {
     try {
+      const userId = await sessionUserId()
+      if (!userId) return null
       const category = await prisma.category.findFirst({
         where: {
           id: categoryId,
@@ -84,8 +96,9 @@ export async function createCategory(
   input: CreateCategoryInput
 ): Promise<CategoryActionResult<SerializedCategory>> {
   try {
-    const { userId, ...rest } = input
-    const outcome = await createCategoryForUser(userId, rest)
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
+    const outcome = await createCategoryForUser(userId, input)
     if (outcome.ok) revalidateCategoryPages()
     return toActionResult(outcome)
   } catch (error) {
@@ -103,10 +116,11 @@ export async function createCategory(
  */
 export async function updateCategory(
   categoryId: string,
-  userId: string,
   input: UpdateCategoryInput
 ): Promise<CategoryActionResult<SerializedCategory>> {
   try {
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
     const outcome = await updateCategoryForUser(userId, categoryId, input)
     if (outcome.ok) revalidateCategoryPages()
     return toActionResult(outcome)
@@ -124,10 +138,11 @@ export async function updateCategory(
  * Business logic: Validate ownership, handle expenses using this category
  */
 export async function deleteCategory(
-  categoryId: string,
-  userId: string
+  categoryId: string
 ): Promise<CategoryActionResult<void>> {
   try {
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
     const outcome = await deleteCategoryForUser(userId, categoryId)
     if (outcome.ok) revalidateCategoryPages()
     return toActionResult(outcome)
@@ -144,8 +159,10 @@ export async function deleteCategory(
  * Get category count for a user
  * Business logic: Simple count query
  */
-export const getCategoryCount = cache(async (userId: string): Promise<number> => {
+export const getCategoryCount = cache(async (): Promise<number> => {
   try {
+    const userId = await sessionUserId()
+    if (!userId) return 0
     const count = await prisma.category.count({
       where: { userId },
     })
