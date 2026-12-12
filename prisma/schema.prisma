@@ -532,7 +532,7 @@ model NotificationPreference {
   id            String   @id @default(uuid()) @db.Uuid
   userId        String   @db.Uuid @unique
   emailEnabled  Boolean  @default(true)
-  smsEnabled    Boolean  @default(false)
+  smsEnabled    Boolean  @default(false) // unused: there is no SMS sender (kept to avoid a destructive migration)
   pushEnabled   Boolean  @default(false)
   // days before due to notify
   notifyBeforeDays Int   @default(3)
@@ -626,4 +626,19 @@ model ExchangeRate {
   rateDate  String   // NBG publication date of this rate
   data      Json     // full NBG CurrencyRate payload
   updatedAt DateTime @updatedAt
+}
+
+/// Ledger of scheduled job runs (cron). One row per job per period ("YYYY-MM"
+/// for monthly jobs, "YYYY-MM-DD" for once-a-day jobs): the unique key is the
+/// claim that keeps a job from running twice for the same period, and lets a
+/// missed run be caught up on the next call. See docs/cron.md.
+model CronJobRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  job        String
+  period     String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  count      Int?
+
+  @@unique([job, period])
 }
