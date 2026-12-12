@@ -7,6 +7,7 @@
  */
 
 import { motion } from 'framer-motion'
+import { useTranslations } from 'next-intl'
 import { Edit2, Trash2, FolderKanban } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -35,6 +36,7 @@ export function CategoryTable({
   onDelete,
   isLoading = false,
 }: CategoryTableProps) {
+  const t = useTranslations('Categories.table')
   const dateLocale = useDateFnsLocale()
   if (categories.length === 0) {
     return (
@@ -49,10 +51,10 @@ export function CategoryTable({
           </div>
           <div>
             <p className="text-lg font-medium text-slate-900 dark:text-white">
-              No categories found
+              {t('emptyTitle')}
             </p>
             <p className="mt-2 text-slate-600 dark:text-slate-400">
-              Create your first category to get started organizing your expenses.
+              {t('emptyHint')}
             </p>
           </div>
         </div>
@@ -65,10 +67,10 @@ export function CategoryTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-12">Color</TableHead>
-            <TableHead>Category Name</TableHead>
-            <TableHead className="hidden sm:table-cell">Created</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead className="w-12">{t('color')}</TableHead>
+            <TableHead>{t('name')}</TableHead>
+            <TableHead className="hidden sm:table-cell">{t('created')}</TableHead>
+            <TableHead className="text-right">{t('actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -118,7 +120,7 @@ export function CategoryTable({
                     className="h-8 w-8 p-0 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20"
                   >
                     <Edit2 className="h-4 w-4" />
-                    <span className="sr-only">Edit {category.categoryName}</span>
+                    <span className="sr-only">{t('edit', { name: category.categoryName })}</span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -128,7 +130,7 @@ export function CategoryTable({
                     className="h-8 w-8 p-0 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
                   >
                     <Trash2 className="h-4 w-4" />
-                    <span className="sr-only">Delete {category.categoryName}</span>
+                    <span className="sr-only">{t('delete', { name: category.categoryName })}</span>
                   </Button>
                 </div>
               </TableCell>

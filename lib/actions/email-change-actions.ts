@@ -8,6 +8,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
+import { actionFailure } from '@/i18n/action-messages'
 import {
   confirmEmailChange as confirmEmailChangeForUser,
   requestEmailChange as requestEmailChangeForUser,
@@ -22,11 +23,11 @@ export async function requestEmailChange(
   try {
     const session = await auth()
     const userId = session?.user?.id
-    if (!userId) return { success: false, error: 'Unauthorized' }
+    if (!userId) return await actionFailure('unauthorized')
     return await requestEmailChangeForUser(userId, newEmail, currentPassword)
   } catch (error) {
     console.error('Error requesting email change:', error)
-    return { success: false, error: 'Failed to start the email change' }
+    return await actionFailure('emailChangeStartFailed')
   }
 }
 
@@ -37,12 +38,12 @@ export async function confirmEmailChange(
   try {
     const session = await auth()
     const userId = session?.user?.id
-    if (!userId) return { success: false, error: 'Unauthorized' }
+    if (!userId) return await actionFailure('unauthorized')
     const result = await confirmEmailChangeForUser(userId, code)
     if (result.success) revalidatePath('/profile')
     return result
   } catch (error) {
     console.error('Error confirming email change:', error)
-    return { success: false, error: 'Failed to change email' }
+    return await actionFailure('emailChangeFailed')
   }
 }

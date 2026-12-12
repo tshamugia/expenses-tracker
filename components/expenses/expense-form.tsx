@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -68,6 +69,7 @@ export function ExpenseForm({
   isLoading = false,
   userId,
 }: ExpenseFormProps) {
+  const t = useTranslations('Expenses.form')
   const defaultCurrency = useDefaultCurrency()
   const [formData, setFormData] = useState<ExpenseFormData>({
     title: '',
@@ -103,7 +105,7 @@ export function ExpenseForm({
           setCategories(fetchedCategories)
         } catch (error) {
           console.error('Error fetching categories:', error)
-          toast.error('Failed to load categories')
+          toast.error(t('loadCategoriesFailed'))
         } finally {
           setIsFetchingCategories(false)
         }
@@ -115,7 +117,7 @@ export function ExpenseForm({
           setPaymentCards(fetchedCards)
         } catch (error) {
           console.error('Error fetching payment cards:', error)
-          toast.error('Failed to load payment cards')
+          toast.error(t('loadCardsFailed'))
         } finally {
           setIsFetchingCards(false)
         }
@@ -123,7 +125,7 @@ export function ExpenseForm({
     }
 
     fetchData()
-  }, [isOpen, userId])
+  }, [isOpen, userId, t])
 
   // Update form data when initialData changes (for editing)
   // Wait for categories and payment cards to be loaded first
@@ -173,19 +175,19 @@ export function ExpenseForm({
     const newErrors: Record<string, string> = {}
 
     if (!formData.title.trim()) {
-      newErrors.title = 'Expense name is required'
+      newErrors.title = t('errors.titleRequired')
     }
 
     if (formData.amount <= 0) {
-      newErrors.amount = 'Amount must be greater than 0'
+      newErrors.amount = t('errors.amountPositive')
     }
 
     if (!formData.category) {
-      newErrors.category = 'Category is required'
+      newErrors.category = t('errors.categoryRequired')
     }
 
     if (!formData.date) {
-      newErrors.date = 'Date is required'
+      newErrors.date = t('errors.dateRequired')
     }
 
     setErrors(newErrors)
@@ -267,14 +269,14 @@ export function ExpenseForm({
           ...prev,
           category: result.data!.categoryName,
         }))
-        toast.success('Category created successfully')
+        toast.success(t('categoryCreated'))
         setIsCategoryFormOpen(false)
       } else {
-        toast.error(result.error || 'Failed to create category')
+        toast.error(result.error || t('categoryCreateFailed'))
       }
     } catch (error) {
       console.error('Error creating category:', error)
-      toast.error('Failed to create category')
+      toast.error(t('categoryCreateFailed'))
     } finally {
       setIsCreatingCategory(false)
     }
@@ -301,14 +303,14 @@ export function ExpenseForm({
           ...prev,
           paymentCardId: result.data!.id,
         }))
-        toast.success('Payment card added successfully')
+        toast.success(t('cardAdded'))
         setIsPaymentCardFormOpen(false)
       } else {
-        toast.error(result.error || 'Failed to add payment card')
+        toast.error(result.error || t('cardAddFailed'))
       }
     } catch (error) {
       console.error('Error creating payment card:', error)
-      toast.error('Failed to add payment card')
+      toast.error(t('cardAddFailed'))
     } finally {
       setIsCreatingPaymentCard(false)
     }
@@ -365,13 +367,14 @@ export function ExpenseForm({
                       <Plus className="h-5 w-5" />
                     </div>
                     <h2 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 sm:text-2xl">
-                      {initialData ? 'Edit Expense' : 'Add Expense'}
+                      {initialData ? t('editTitle') : t('addTitle')}
                     </h2>
                   </div>
                   <motion.button
                     whileHover={{ rotate: 90, scale: 1.1 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={handleClose}
+                    aria-label={t('close')}
                     className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
                   >
                     <X className="h-5 w-5" />
@@ -393,12 +396,12 @@ export function ExpenseForm({
                     className="group"
                   >
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                      Expense Name <span className="text-red-500">*</span>
+                      {t('name')} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Input
                         type="text"
-                        placeholder="e.g., Groceries, Gas..."
+                        placeholder={t('namePlaceholder')}
                         value={formData.title}
                         onChange={(e) => handleFieldChange('title', e.target.value)}
                         onBlur={() => handleFieldBlur('title')}
@@ -429,7 +432,7 @@ export function ExpenseForm({
                     className="group"
                   >
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                      Amount <span className="text-red-500">*</span>
+                      {t('amount')} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">
@@ -472,7 +475,7 @@ export function ExpenseForm({
                     className="group"
                   >
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                      Currency
+                      {t('currency')}
                     </label>
                     <Select
                       value={formData.currency || defaultCurrency}
@@ -482,9 +485,9 @@ export function ExpenseForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="GEL">₾ GEL - Georgian Lari</SelectItem>
-                        <SelectItem value="USD">$ USD - US Dollar</SelectItem>
-                        <SelectItem value="EUR">€ EUR - Euro</SelectItem>
+                        <SelectItem value="GEL">₾ GEL - {t('currencies.GEL')}</SelectItem>
+                        <SelectItem value="USD">$ USD - {t('currencies.USD')}</SelectItem>
+                        <SelectItem value="EUR">€ EUR - {t('currencies.EUR')}</SelectItem>
                       </SelectContent>
                     </Select>
                   </motion.div>
@@ -499,7 +502,7 @@ export function ExpenseForm({
                   >
                     <div className="flex items-center justify-between mb-2.5">
                       <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
-                        Category <span className="text-red-500">*</span>
+                        {t('category')} <span className="text-red-500">*</span>
                       </label>
                       <motion.button
                         type="button"
@@ -509,7 +512,7 @@ export function ExpenseForm({
                         className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
                       >
                         <FolderPlus className="h-3.5 w-3.5" />
-                        New Category
+                        {t('newCategory')}
                       </motion.button>
                     </div>
                     <Select
@@ -527,23 +530,23 @@ export function ExpenseForm({
                         <SelectValue
                           placeholder={
                             isFetchingCategories
-                              ? "Loading categories..."
+                              ? t('loadingCategories')
                               : categories.length === 0
-                              ? "No categories - create one"
-                              : "Select a category"
+                              ? t('noCategoriesPlaceholder')
+                              : t('selectCategory')
                           }
                         />
                       </SelectTrigger>
                       <SelectContent>
                         {categories.length === 0 ? (
                           <div className="px-2 py-6 text-center text-sm text-slate-500">
-                            <p>No categories yet</p>
+                            <p>{t('noCategories')}</p>
                             <button
                               type="button"
                               onClick={() => setIsCategoryFormOpen(true)}
                               className="mt-2 text-blue-600 dark:text-blue-400 hover:underline font-medium"
                             >
-                              Create your first category
+                              {t('createFirstCategory')}
                             </button>
                           </div>
                         ) : (
@@ -582,7 +585,7 @@ export function ExpenseForm({
                   >
                     <div className="mb-2.5 flex items-center gap-2">
                       <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
-                        Icon <span className="text-slate-400">(Optional)</span>
+                        {t('icon')} <span className="text-slate-400">{t('optional')}</span>
                       </label>
                       {formData.icon && <ExpenseIcon slug={formData.icon} size={24} />}
                     </div>
@@ -606,7 +609,7 @@ export function ExpenseForm({
                   >
                     <div className="flex items-center justify-between mb-2.5">
                       <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
-                        Payment Card <span className="text-slate-400">(Optional)</span>
+                        {t('paymentCard')} <span className="text-slate-400">{t('optional')}</span>
                       </label>
                       <motion.button
                         type="button"
@@ -616,7 +619,7 @@ export function ExpenseForm({
                         className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
                       >
                         <CreditCard className="h-3.5 w-3.5" />
-                        New Card
+                        {t('newCard')}
                       </motion.button>
                     </div>
                     <Select
@@ -630,23 +633,23 @@ export function ExpenseForm({
                         <SelectValue
                           placeholder={
                             isFetchingCards
-                              ? "Loading cards..."
+                              ? t('loadingCards')
                               : paymentCards.length === 0
-                              ? "No cards - create one"
-                              : "Select a card (optional)"
+                              ? t('noCardsPlaceholder')
+                              : t('selectCard')
                           }
                         />
                       </SelectTrigger>
                       <SelectContent>
                         {paymentCards.length === 0 ? (
                           <div className="px-2 py-6 text-center text-sm text-slate-500">
-                            <p>No payment cards yet</p>
+                            <p>{t('noCards')}</p>
                             <button
                               type="button"
                               onClick={() => setIsPaymentCardFormOpen(true)}
                               className="mt-2 text-blue-600 dark:text-blue-400 hover:underline font-medium"
                             >
-                              Create your first card
+                              {t('createFirstCard')}
                             </button>
                           </div>
                         ) : (
@@ -654,7 +657,7 @@ export function ExpenseForm({
                             <SelectItem value="none">
                               <div className="flex items-center gap-2 text-slate-500">
                                 <CreditCard className="h-4 w-4" />
-                                No card
+                                {t('noCard')}
                               </div>
                             </SelectItem>
                             {paymentCards.map((card) => (
@@ -687,7 +690,7 @@ export function ExpenseForm({
                     className="group"
                   >
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                      Date <span className="text-red-500">*</span>
+                      {t('date')} <span className="text-red-500">*</span>
                     </label>
                     <Input
                       type="date"
@@ -720,7 +723,7 @@ export function ExpenseForm({
                     className="group"
                   >
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                      Repeat
+                      {t('repeat')}
                     </label>
                     <Select
                       value={formData.recurrence || 'none'}
@@ -730,15 +733,15 @@ export function ExpenseForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="none">Does not repeat</SelectItem>
-                        <SelectItem value="WEEKLY">Weekly</SelectItem>
-                        <SelectItem value="MONTHLY">Monthly</SelectItem>
-                        <SelectItem value="YEARLY">Yearly</SelectItem>
+                        <SelectItem value="none">{t('repeatNone')}</SelectItem>
+                        <SelectItem value="WEEKLY">{t('repeatWeekly')}</SelectItem>
+                        <SelectItem value="MONTHLY">{t('repeatMonthly')}</SelectItem>
+                        <SelectItem value="YEARLY">{t('repeatYearly')}</SelectItem>
                       </SelectContent>
                     </Select>
                     {formData.recurrence && formData.recurrence !== 'none' && (
                       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        After you mark it paid, the next payment is scheduled automatically.
+                        {t('repeatHint')}
                       </p>
                     )}
                   </motion.div>
@@ -752,10 +755,10 @@ export function ExpenseForm({
                     className="group"
                   >
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                      Notes <span className="text-slate-400">(Optional)</span>
+                      {t('notes')} <span className="text-slate-400">{t('optional')}</span>
                     </label>
                     <textarea
-                      placeholder="Add any notes about this expense..."
+                      placeholder={t('notesPlaceholder')}
                       value={formData.notes || ''}
                       onChange={(e) => handleFieldChange('notes', e.target.value)}
                       rows={3}
@@ -778,7 +781,7 @@ export function ExpenseForm({
                       disabled={isLoading}
                       className="h-11 flex-1 rounded-lg border-2 font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
                     >
-                      Cancel
+                      {t('cancel')}
                     </Button>
                     <motion.button
                       whileHover={{ scale: 1.02 }}
@@ -788,7 +791,7 @@ export function ExpenseForm({
                       className="inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-4 text-sm font-semibold text-white shadow-lg transition-all duration-200 hover:from-blue-700 hover:to-blue-600 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
                     >
                       <Plus className="h-4 w-4 shrink-0" />
-                      {isLoading ? 'Saving...' : initialData ? 'Update Expense' : 'Add Expense'}
+                      {isLoading ? t('saving') : initialData ? t('update') : t('add')}
                     </motion.button>
                   </motion.div>
                 </form>

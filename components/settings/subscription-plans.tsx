@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { Crown, Check, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -37,11 +38,11 @@ const containerVariants = {
 }
 
 export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
+  const t = useTranslations('SubscriptionPlans')
   const router = useRouter()
   const [isLoading, setIsLoading] = useState<string | null>(null)
 
-  const handleUpgrade = async (planName: string) => {
-    const plan = planName.toLowerCase() as 'pro' | 'business'
+  const handleUpgrade = async (plan: 'pro' | 'business') => {
     setIsLoading(plan)
 
     try {
@@ -54,7 +55,7 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
         toast.error(result.error)
       }
     } catch (error) {
-      toast.error('Failed to upgrade subscription')
+      toast.error(t('upgradeFailed'))
       console.error('Subscription upgrade error:', error)
     } finally {
       setIsLoading(null)
@@ -78,11 +79,9 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Crown className="h-5 w-5" />
-          Subscription Plans
+          {t('title')}
         </CardTitle>
-        <CardDescription>
-          Choose the plan that best fits your needs
-        </CardDescription>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent>
         <motion.div
@@ -92,12 +91,12 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
           animate="visible"
         >
           {plans.map((plan) => {
-            const isCurrentPlan = normalizeNames(settings.subscriptionPlan) === normalizeNames(plan.name)
-            const canUpgrade = plan.name.toLowerCase() !== 'starter' && !isCurrentPlan
+            const isCurrentPlan = normalizeNames(settings.subscriptionPlan) === plan.key
+            const canUpgrade = plan.key !== 'starter' && !isCurrentPlan
 
             return (
               <motion.div
-                key={plan.name}
+                key={plan.key}
                 className={`relative rounded-lg p-6 transition-all sm:p-8 ${
                   plan.highlighted
                     ? 'bg-blue-600 text-white shadow-2xl md:scale-105'
@@ -108,7 +107,7 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
                 {plan.highlighted && (
                   <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
                     <span className="bg-amber-400 text-slate-900 px-3 py-1 rounded-full text-sm font-semibold">
-                      Most Popular
+                      {t('mostPopular')}
                     </span>
                   </div>
                 )}
@@ -116,7 +115,7 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
                 {isCurrentPlan && (
                   <div className="absolute top-3 right-3">
                     <Badge className="bg-green-500 hover:bg-green-600">
-                      Current Plan
+                      {t('currentPlan')}
                     </Badge>
                   </div>
                 )}
@@ -138,7 +137,7 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
                 </div>
 
                 <Button
-                  onClick={() => canUpgrade && handleUpgrade(plan.name)}
+                  onClick={() => canUpgrade && plan.key !== 'starter' && handleUpgrade(plan.key)}
                   disabled={!canUpgrade || isLoading !== null}
                   className={`w-full mb-8 ${
                     plan.highlighted
@@ -146,13 +145,13 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
                       : 'bg-blue-600 text-white hover:bg-blue-700'
                   }`}
                 >
-                  {isLoading === plan.name.toLowerCase() ? (
+                  {isLoading === plan.key ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Upgrading...
+                      {t('upgrading')}
                     </>
                   ) : isCurrentPlan ? (
-                    'Current Plan'
+                    t('currentPlan')
                   ) : (
                     plan.cta
                   )}
@@ -179,19 +178,19 @@ export function SubscriptionPlans({ settings, plans }: SubscriptionPlansProps) {
         <div className="mt-8 rounded-lg bg-muted p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium">Current Subscription</p>
+              <p className="text-sm font-medium">{t('currentSubscription')}</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Status: <span className="capitalize">{settings.subscriptionStatus}</span>
+                {t('status', { status: t(`statuses.${settings.subscriptionStatus}`) })}
               </p>
             </div>
-            <Badge variant="secondary" className="capitalize">
-              {settings.subscriptionPlan} Plan
+            <Badge variant="secondary">
+              {t('planBadge', { plan: t(`plans.${settings.subscriptionPlan}`) })}
             </Badge>
           </div>
         </div>
 
         <p className="text-xs text-muted-foreground mt-4 text-center">
-          💡 This is a demo. No actual payment will be processed.
+          {t('demoNote')}
         </p>
       </CardContent>
     </Card>

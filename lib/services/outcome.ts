@@ -5,14 +5,27 @@
  * guard turns it into an `isError` result.
  */
 
-export type Outcome<T> = { ok: true; data: T } | { ok: false; error: string }
+import type { ActionMessageKey } from '@/i18n/action-messages'
+
+/**
+ * `error` is English (what the MCP tools return). `code` optionally names the
+ * matching ActionMessages key so Server Actions can show it in the user's
+ * language (see toLocalizedActionResult).
+ */
+export type Outcome<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: ActionMessageKey; values?: Record<string, string | number> }
 
 export function ok<T>(data: T): Outcome<T> {
   return { ok: true, data }
 }
 
-export function fail(error: string): Outcome<never> {
-  return { ok: false, error }
+export function fail(
+  error: string,
+  code?: ActionMessageKey,
+  values?: Record<string, string | number>
+): Outcome<never> {
+  return code ? { ok: false, error, code, ...(values ? { values } : {}) } : { ok: false, error }
 }
 
 export interface ActionResultShape<T> {

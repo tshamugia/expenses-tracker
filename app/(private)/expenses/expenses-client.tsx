@@ -118,6 +118,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
   const [, startTransition] = useTransition()
   const runOnce = useSingleFlight()
   const t = useTranslations('FixedExpenses')
+  const te = useTranslations('Expenses.toasts')
 
   // Initialize store with server data
   useEffect(() => {
@@ -128,11 +129,11 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
   // Show error if initial fetch failed
   useEffect(() => {
     if (error) {
-      toast.error('Failed to load expenses', {
+      toast.error(te('loadFailed'), {
         description: error,
       })
     }
-  }, [error])
+  }, [error, te])
 
   /**
    * CREATE: Add new expense with optimistic update
@@ -186,18 +187,18 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
           optimisticRemove(optimisticExpense.id)
           optimisticAdd(realExpense)
 
-          toast.success('Expense created successfully!')
+          toast.success(te('created'))
         } else {
           // Rollback optimistic update
           optimisticRemove(optimisticExpense.id)
-          toast.error('Failed to create expense', {
-            description: result.error || 'Unknown error',
+          toast.error(te('createFailed'), {
+            description: result.error || te('unknownError'),
           })
         }
       })
     } catch (err) {
       console.error('Error creating expense:', err)
-      toast.error('Failed to create expense')
+      toast.error(te('createFailed'))
     }
   }
 
@@ -249,18 +250,18 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
           })
           
           optimisticUpdate(id, realExpense)
-          toast.success('Expense updated successfully!')
+          toast.success(te('updated'))
         } else {
           // Rollback optimistic update
           optimisticUpdate(id, original)
-          toast.error('Failed to update expense', {
-            description: result.error || 'Unknown error',
+          toast.error(te('updateFailed'), {
+            description: result.error || te('unknownError'),
           })
         }
       })
     } catch (err) {
       console.error('Error updating expense:', err)
-      toast.error('Failed to update expense')
+      toast.error(te('updateFailed'))
     }
   }
 
@@ -281,18 +282,18 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
         const result = await deleteExpense(id)
 
         if (result.success) {
-          toast.success('Expense deleted successfully!')
+          toast.success(te('deleted'))
         } else {
           // Rollback optimistic update
           optimisticAdd(original)
-          toast.error('Failed to delete expense', {
-            description: result.error || 'Unknown error',
+          toast.error(te('deleteFailed'), {
+            description: result.error || te('unknownError'),
           })
         }
       })
     } catch (err) {
       console.error('Error deleting expense:', err)
-      toast.error('Failed to delete expense')
+      toast.error(te('deleteFailed'))
     }
   }
 
@@ -316,17 +317,17 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
         const result = await markExpensePaid(id)
 
         if (result.success) {
-          toast.success('Marked as paid!')
+          toast.success(te('markedPaid'))
         } else {
           // Rollback optimistic update
           optimisticUpdate(id, original)
-          toast.error('Failed to mark as paid', {
-            description: result.error || 'Unknown error',
+          toast.error(te('markPaidFailed'), {
+            description: result.error || te('unknownError'),
           })
         }
       } catch (err) {
         console.error('Error marking expense as paid:', err)
-        toast.error('Failed to mark as paid')
+        toast.error(te('markPaidFailed'))
       }
     }, `mark-paid:${id}`)
 

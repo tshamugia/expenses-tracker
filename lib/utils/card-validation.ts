@@ -81,6 +81,7 @@ export function validateCardNumber(cardNumber: string): CardValidationResult {
       isValid: false,
       brand: 'Unknown',
       error: 'Card number is required',
+      code: 'cardNumberRequired',
     }
   }
 
@@ -90,6 +91,7 @@ export function validateCardNumber(cardNumber: string): CardValidationResult {
       isValid: false,
       brand: 'Unknown',
       error: 'Card number must be 13-19 digits',
+      code: 'cardNumberLength',
     }
   }
 
@@ -104,6 +106,7 @@ export function validateCardNumber(cardNumber: string): CardValidationResult {
       isValid: false,
       brand,
       error: 'Invalid card number',
+      code: 'cardNumberInvalid',
     }
   }
 

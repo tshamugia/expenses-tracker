@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { getTranslations } from 'next-intl/server'
 import { Settings } from 'lucide-react'
 import { NotificationSettings } from '@/components/settings/notification-settings'
 import { ThemeSettings } from '@/components/settings/theme-settings'
@@ -16,9 +17,12 @@ import { isBillingEnabled } from '@/lib/utils/billing'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 
-export const metadata = {
-  title: 'Settings | ExtraTracker',
-  description: 'Manage your application settings and preferences',
+export async function generateMetadata() {
+  const t = await getTranslations('SettingsPage')
+  return {
+    title: t('metaTitle'),
+    description: t('metaDescription'),
+  }
 }
 
 export const dynamic = 'force-dynamic'
@@ -118,7 +122,8 @@ function SettingsSkeleton() {
   )
 }
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const t = await getTranslations('SettingsPage')
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Page Header */}
@@ -127,10 +132,8 @@ export default function SettingsPage() {
           <Settings className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
-          <p className="text-muted-foreground">
-            Manage your application preferences
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
+          <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
       </div>
 

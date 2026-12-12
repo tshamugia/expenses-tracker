@@ -9,6 +9,7 @@ import type { Currency } from '@/types/settings-types'
 import { formatCurrency } from '@/lib/utils/currency-helpers'
 import { convertCurrency } from '@/lib/utils/currency-conversion'
 import { formatExpenseDate } from '@/lib/utils/date-helpers'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { expenseItemEntry } from '@/lib/animations/variants'
 import { ExpenseIcon } from './expense-icons'
 
@@ -27,18 +28,19 @@ interface ExpenseRowProps {
   }
 }
 
-function getStatusBadge(expense: ExpenseListItem) {
+function StatusBadge({ expense }: { expense: ExpenseListItem }) {
+  const t = useTranslations('Expenses.status')
   if (expense.isPaid) {
     return (
       <Badge variant="default" className="bg-green-600">
-        Paid
+        {t('paid')}
       </Badge>
     )
   }
   if (expense.isOverdue) {
-    return <Badge variant="destructive">Overdue</Badge>
+    return <Badge variant="destructive">{t('overdue')}</Badge>
   }
-  return <Badge variant="secondary">Pending</Badge>
+  return <Badge variant="secondary">{t('pending')}</Badge>
 }
 
 export function ExpenseRow({
@@ -51,6 +53,8 @@ export function ExpenseRow({
   currencyRates,
 }: ExpenseRowProps) {
   const t = useTranslations('FixedExpenses')
+  const te = useTranslations('Expenses.item')
+  const dateLocale = useDateFnsLocale()
   const canSkip = expense.isRecurring && !expense.isPaid && !!onSkip
   const expenseCurrency = (expense.currency || 'GEL') as Currency
   const showConversion = expenseCurrency !== defaultCurrency && currencyRates
@@ -93,7 +97,7 @@ export function ExpenseRow({
           </h3>
           {expense.isRecurring && (
             <Badge variant="outline" className="hidden shrink-0 text-xs sm:inline-flex">
-              Recurring
+              {te('recurring')}
             </Badge>
           )}
         </div>
@@ -101,7 +105,7 @@ export function ExpenseRow({
           {expense.category && <span className="truncate">{expense.category}</span>}
           {expense.category && expense.nextDueDate && <span className="hidden sm:inline">•</span>}
           {expense.nextDueDate && (
-            <span className="hidden sm:inline">Due {formatExpenseDate(expense.nextDueDate)}</span>
+            <span className="hidden sm:inline">{te('due', { date: formatExpenseDate(expense.nextDueDate, dateLocale) })}</span>
           )}
           {(expense.dueCount ?? 0) > 1 && (
             <span className="font-medium text-red-600 dark:text-red-400">
@@ -133,7 +137,7 @@ export function ExpenseRow({
       </div>
 
       {/* Status — full badge on larger screens, colour dot on mobile */}
-      <div className="hidden shrink-0 sm:block">{getStatusBadge(expense)}</div>
+      <div className="hidden shrink-0 sm:block"><StatusBadge expense={expense} /></div>
       <span
         className={`h-2.5 w-2.5 shrink-0 rounded-full sm:hidden ${
           expense.isPaid
@@ -151,7 +155,8 @@ export function ExpenseRow({
           <button
             onClick={() => onMarkPaid(expense.id)}
             className="inline-flex items-center justify-center rounded-md p-2 text-green-700 hover:bg-green-100 transition-colors dark:text-green-400 dark:hover:bg-green-900/20"
-            title="Mark as paid"
+            title={te('markPaid')}
+            aria-label={te('markPaid')}
           >
             <CheckCircle className="h-4 w-4" />
           </button>
@@ -170,7 +175,8 @@ export function ExpenseRow({
           <button
             onClick={() => onEdit(expense)}
             className="inline-flex items-center justify-center rounded-md p-2 text-blue-700 hover:bg-blue-100 transition-colors dark:text-blue-400 dark:hover:bg-blue-900/20"
-            title="Edit expense"
+            title={te('edit')}
+            aria-label={te('edit')}
           >
             <Edit2 className="h-4 w-4" />
           </button>
@@ -179,7 +185,8 @@ export function ExpenseRow({
           <button
             onClick={() => onDelete(expense.id)}
             className="inline-flex items-center justify-center rounded-md p-2 text-red-700 hover:bg-red-100 transition-colors dark:text-red-400 dark:hover:bg-red-900/20"
-            title="Delete expense"
+            title={te('delete')}
+            aria-label={te('delete')}
           >
             <Trash2 className="h-4 w-4" />
           </button>

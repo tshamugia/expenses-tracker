@@ -20,11 +20,17 @@ import type {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
-function validateCardholderName(name: string): string | null {
-  if (!name.trim()) return 'Cardholder name is required'
-  if (name.length < 2 || name.length > 50) return 'Cardholder name must be 2-50 characters'
+function validateCardholderName(name: string): Outcome<never> | null {
+  if (!name.trim()) return fail('Cardholder name is required', 'cardholderNameRequired')
+  if (name.length < 2 || name.length > 50) {
+    return fail('Cardholder name must be 2-50 characters', 'cardholderNameLength')
+  }
   return null
 }
+
+const INVALID_EXPIRY = () => fail('Invalid or expired date', 'cardExpiryInvalid')
+const INVALID_COLOR = () => fail('Color must be a hex value like #1e40af', 'cardColorInvalid')
+const NOT_FOUND = () => fail('Payment card not found or access denied', 'cardNotFound')
 
 /** All cards of the user with the number of fixed bills linked to each. */
 export async function listPaymentCardsForUser(userId: string): Promise<PaymentCardListItem[]> {
@@ -52,13 +58,13 @@ export async function createPaymentCardForUser(
   input: Omit<CreatePaymentCardInput, 'userId'>
 ): Promise<Outcome<SerializedPaymentCard>> {
   const validation = validateCardNumber(input.cardNumber)
-  if (!validation.isValid) return fail(validation.error || 'Invalid card number')
-  if (!validateExpiryDate(input.expiryMonth, input.expiryYear)) return fail('Invalid or expired date')
-  const nameError = validateCardholderName(input.cardholderName)
-  if (nameError) return fail(nameError)
-  if (input.color !== undefined && !HEX_COLOR.test(input.color)) {
-    return fail('Color must be a hex value like #1e40af')
+  if (!validation.isValid) {
+    return fail(validation.error || 'Invalid card number', validation.code ?? 'cardNumberInvalid')
   }
+  if (!validateExpiryDate(input.expiryMonth, input.expiryYear)) return INVALID_EXPIRY()
+  const nameError = validateCardholderName(input.cardholderName)
+  if (nameError) return nameError
+  if (input.color !== undefined && !HEX_COLOR.test(input.color)) return INVALID_COLOR()
 
   const card = await prisma.paymentCard.create({
     data: {
@@ -83,7 +89,7 @@ export async function updatePaymentCardForUser(
 ): Promise<Outcome<SerializedPaymentCard>> {
   // SECURITY: verify ownership
   const existing = await prisma.paymentCard.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Payment card not found or access denied')
+  if (!existing) return NOT_FOUND()
 
   const expiryMonth = input.expiryMonth ?? existing.expiryMonth
   const expiryYear = input.expiryYear ?? existing.expiryYear
@@ -91,15 +97,13 @@ export async function updatePaymentCardForUser(
     (input.expiryMonth !== undefined || input.expiryYear !== undefined) &&
     !validateExpiryDate(expiryMonth, expiryYear)
   ) {
-    return fail('Invalid or expired date')
+    return INVALID_EXPIRY()
   }
   if (input.cardholderName !== undefined) {
     const nameError = validateCardholderName(input.cardholderName)
-    if (nameError) return fail(nameError)
+    if (nameError) return nameError
   }
-  if (input.color !== undefined && !HEX_COLOR.test(input.color)) {
-    return fail('Color must be a hex value like #1e40af')
-  }
+  if (input.color !== undefined && !HEX_COLOR.test(input.color)) return INVALID_COLOR()
 
   const card = await prisma.paymentCard.update({
     where: { id },
@@ -118,7 +122,7 @@ export async function updatePaymentCardForUser(
 export async function deletePaymentCardForUser(userId: string, id: string): Promise<Outcome<void>> {
   // SECURITY: verify ownership
   const existing = await prisma.paymentCard.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Payment card not found or access denied')
+  if (!existing) return NOT_FOUND()
 
   await prisma.paymentCard.delete({ where: { id } })
   return ok(undefined)

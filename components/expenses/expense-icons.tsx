@@ -31,6 +31,7 @@ import {
   Receipt,
 } from 'lucide-react'
 import type { SimpleIcon } from 'simple-icons'
+import { useTranslations } from 'next-intl'
 import {
   siSpotify,
   siNetflix,
@@ -58,6 +59,7 @@ import {
 
 export interface ExpenseIconDef {
   slug: string
+  /** Brand name; generic (lucide) icons are labelled from Expenses.icons.labels. */
   label: string
   /** Brand logo from simple-icons. */
   brand?: SimpleIcon
@@ -68,13 +70,14 @@ export interface ExpenseIconDef {
 }
 
 export interface ExpenseIconGroup {
-  name: string
+  /** Messages key under Expenses.icons.groups */
+  name: 'subscriptions' | 'finance' | 'categories'
   icons: ExpenseIconDef[]
 }
 
 export const EXPENSE_ICON_GROUPS: ExpenseIconGroup[] = [
   {
-    name: 'Subscriptions',
+    name: 'subscriptions',
     icons: [
       { slug: 'spotify', label: 'Spotify', brand: siSpotify },
       { slug: 'netflix', label: 'Netflix', brand: siNetflix },
@@ -100,7 +103,7 @@ export const EXPENSE_ICON_GROUPS: ExpenseIconGroup[] = [
     ],
   },
   {
-    name: 'Finance',
+    name: 'finance',
     icons: [
       { slug: 'bank', label: 'Bank', lucide: Landmark, color: '2563eb' },
       { slug: 'wallet', label: 'Wallet', lucide: Wallet, color: '16a34a' },
@@ -109,7 +112,7 @@ export const EXPENSE_ICON_GROUPS: ExpenseIconGroup[] = [
     ],
   },
   {
-    name: 'Categories',
+    name: 'categories',
     icons: [
       { slug: 'rent', label: 'Rent', lucide: Home, color: 'd97706' },
       { slug: 'utilities', label: 'Utilities', lucide: Zap, color: 'eab308' },
@@ -133,6 +136,12 @@ export const ICON_MAP: Record<string, ExpenseIconDef> = Object.fromEntries(
   EXPENSE_ICON_GROUPS.flatMap((group) => group.icons).map((icon) => [icon.slug, icon])
 )
 
+/** Label in the active language: brand names stay as they are. */
+function useIconLabel(): (def: ExpenseIconDef) => string {
+  const t = useTranslations('Expenses.icons')
+  return (def) => (def.lucide ? t(`labels.${def.slug}` as 'labels.bank') : def.label)
+}
+
 // Relative luminance of a 6-digit hex, used to detect near-black/near-white
 // brand logos that need a theme-adaptive colour instead of their own hex.
 function luminance(hex: string): number {
@@ -154,8 +163,10 @@ interface ExpenseIconProps {
  * Returns null when the slug is unknown/empty so callers can lay out freely.
  */
 export function ExpenseIcon({ slug, size = 40, className }: ExpenseIconProps) {
+  const iconLabel = useIconLabel()
   const def = slug ? ICON_MAP[slug] : undefined
   if (!def) return null
+  const label = iconLabel(def)
 
   const rawHex = def.color || def.brand?.hex || '64748b'
   const lum = luminance(rawHex)
@@ -173,7 +184,7 @@ export function ExpenseIcon({ slug, size = 40, className }: ExpenseIconProps) {
     : { width: size, height: size, backgroundColor: `${accent}1f` }
 
   return (
-    <div className={containerClass} style={containerStyle} title={def.label}>
+    <div className={containerClass} style={containerStyle} title={label}>
       {def.brand ? (
         <svg
           role="img"
@@ -181,7 +192,7 @@ export function ExpenseIcon({ slug, size = 40, className }: ExpenseIconProps) {
           width={glyphSize}
           height={glyphSize}
           fill={isMono ? 'currentColor' : accent}
-          aria-label={def.label}
+          aria-label={label}
         >
           <path d={def.brand.path} />
         </svg>
@@ -206,12 +217,14 @@ interface IconPickerProps {
  * clears it (returns to "no icon").
  */
 export function IconPicker({ value, onChange }: IconPickerProps) {
+  const t = useTranslations('Expenses.icons')
+  const iconLabel = useIconLabel()
   return (
     <div className="space-y-4">
       {EXPENSE_ICON_GROUPS.map((group) => (
         <div key={group.name}>
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            {group.name}
+            {t(`groups.${group.name}`)}
           </p>
           <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
             {group.icons.map((icon) => {
@@ -221,7 +234,8 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
                   key={icon.slug}
                   type="button"
                   onClick={() => onChange(isSelected ? null : icon.slug)}
-                  title={icon.label}
+                  title={iconLabel(icon)}
+                  aria-label={iconLabel(icon)}
                   aria-pressed={isSelected}
                   className={`flex items-center justify-center rounded-lg border-2 p-1.5 transition-all ${
                     isSelected

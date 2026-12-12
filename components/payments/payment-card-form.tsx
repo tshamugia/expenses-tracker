@@ -77,6 +77,7 @@ function PaymentCardFormContent({
   isLoading,
 }: Omit<PaymentCardFormProps, 'isOpen'>) {
   const t = useTranslations('PaymentCardForm')
+  const tm = useTranslations('ActionMessages')
   const currentYear = new Date().getFullYear()
 
   const [formData, setFormData] = useState<PaymentCardFormData>(() => ({
@@ -114,7 +115,7 @@ function PaymentCardFormContent({
     if (!initialData) {
       const validation = validateCardNumber(formData.cardNumber)
       if (!validation.isValid) {
-        newErrors.cardNumber = validation.error || t('errors.invalidNumber')
+        newErrors.cardNumber = validation.code ? tm(validation.code) : t('errors.invalidNumber')
       }
     } else if (formData.cardNumber.length !== 4) {
       newErrors.cardNumber = t('errors.lastFourRequired')

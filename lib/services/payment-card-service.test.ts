@@ -56,10 +56,12 @@ describe('createPaymentCardForUser', () => {
     expect(await createPaymentCardForUser(USER, { cardholderName: 'Tengo S', cardNumber: VISA, expiryMonth: 1, expiryYear: 2000 })).toEqual({
       ok: false,
       error: 'Invalid or expired date',
+      code: 'cardExpiryInvalid',
     })
     expect(await createPaymentCardForUser(USER, { cardholderName: 'T', cardNumber: VISA, expiryMonth: 12, expiryYear: FUTURE_YEAR })).toEqual({
       ok: false,
       error: 'Cardholder name must be 2-50 characters',
+      code: 'cardholderNameLength',
     })
     expect((await createPaymentCardForUser(USER, { cardholderName: 'Tengo S', cardNumber: VISA, expiryMonth: 12, expiryYear: FUTURE_YEAR, color: 'blue' })).ok).toBe(false)
     expect(mockPrisma.paymentCard.create).not.toHaveBeenCalled()
@@ -78,14 +80,14 @@ describe('createPaymentCardForUser', () => {
 describe('updatePaymentCardForUser', () => {
   it("rejects another user's card before validating", async () => {
     mockPrisma.paymentCard.findFirst.mockResolvedValue(null)
-    expect(await updatePaymentCardForUser(USER, 'card-1', { nickname: 'x' })).toEqual({ ok: false, error: 'Payment card not found or access denied' })
+    expect(await updatePaymentCardForUser(USER, 'card-1', { nickname: 'x' })).toEqual({ ok: false, error: 'Payment card not found or access denied', code: 'cardNotFound' })
     expect(mockPrisma.paymentCard.findFirst).toHaveBeenCalledWith({ where: { id: 'card-1', userId: USER } })
     expect(mockPrisma.paymentCard.update).not.toHaveBeenCalled()
   })
 
   it('validates a partial expiry change against the stored other half', async () => {
     mockPrisma.paymentCard.findFirst.mockResolvedValue(card({ expiryYear: 2001 }))
-    expect(await updatePaymentCardForUser(USER, 'card-1', { expiryMonth: 6 })).toEqual({ ok: false, error: 'Invalid or expired date' })
+    expect(await updatePaymentCardForUser(USER, 'card-1', { expiryMonth: 6 })).toEqual({ ok: false, error: 'Invalid or expired date', code: 'cardExpiryInvalid' })
 
     mockPrisma.paymentCard.findFirst.mockResolvedValue(card())
     mockPrisma.paymentCard.update.mockResolvedValue(card({ expiryMonth: 6 }))

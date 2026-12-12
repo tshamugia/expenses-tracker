@@ -18,6 +18,7 @@ import { safeInternalPath } from '@/lib/utils/safe-redirect'
 export function LoginForm() {
   const router = useRouter()
   const t = useTranslations('LoginForm')
+  const tm = useTranslations('ActionMessages')
   const searchParams = useSearchParams()
   const [loadingProvider, setLoadingProvider] = useState<'credentials' | 'google' | null>(null)
   const [email, setEmail] = useState('')
@@ -68,7 +69,7 @@ export function LoginForm() {
         // Validate password strength client-side (server re-validates)
         const validation = validatePassword(password)
         if (!validation.isValid) {
-          toast.error(validation.error)
+          toast.error(tm(validation.code!, validation.values))
           setLoadingProvider(null)
           return
         }

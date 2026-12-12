@@ -1,10 +1,14 @@
+import { getTranslations } from 'next-intl/server'
 import { AppLayout } from '@/components/layout/app-layout'
 import { getUserSettings } from '@/lib/actions/settings-actions'
 import { FALLBACK_CURRENCY } from '@/components/providers/default-currency-provider'
 
-export const metadata = {
-  title: 'Expense Tracker - Dashboard',
-  description: 'Track your expenses and manage payments',
+export async function generateMetadata() {
+  const t = await getTranslations('Meta')
+  return {
+    title: t('privateTitle'),
+    description: t('privateDescription'),
+  }
 }
 
 export default async function DashboardLayout({

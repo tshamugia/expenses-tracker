@@ -12,6 +12,7 @@
 
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { X, FolderKanban } from 'lucide-react'
@@ -79,6 +80,7 @@ function CategoryFormContent({
   initialData,
   isLoading,
 }: Omit<CategoryFormProps, 'isOpen'>) {
+  const t = useTranslations('Categories.form')
   const [formData, setFormData] = useState<CategoryFormData>(() => ({
     categoryName: initialData?.categoryName ?? '',
     color: initialData?.color ?? '#3b82f6',
@@ -91,13 +93,13 @@ function CategoryFormContent({
     const newErrors: Record<string, string> = {}
 
     if (!formData.categoryName.trim()) {
-      newErrors.categoryName = 'Category name is required'
+      newErrors.categoryName = t('errors.nameRequired')
     } else if (formData.categoryName.trim().length > 50) {
-      newErrors.categoryName = 'Category name must be less than 50 characters'
+      newErrors.categoryName = t('errors.nameTooLong', { max: 50 })
     }
 
     if (!formData.color) {
-      newErrors.color = 'Color is required'
+      newErrors.color = t('errors.colorRequired')
     }
 
     setErrors(newErrors)
@@ -196,13 +198,14 @@ function CategoryFormContent({
                   <FolderKanban className="h-5 w-5" />
                 </div>
                 <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300">
-                  {initialData ? 'Edit Category' : 'Add Category'}
+                  {initialData ? t('editTitle') : t('addTitle')}
                 </h2>
               </div>
               <motion.button
                 whileHover={{ rotate: 90, scale: 1.1 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={onClose}
+                aria-label={t('close')}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
               >
                 <X className="h-5 w-5" />
@@ -220,12 +223,12 @@ function CategoryFormContent({
                 className="group"
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Category Name <span className="text-red-500">*</span>
+                  {t('name')} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <Input
                     type="text"
-                    placeholder="e.g., Food & Dining, Transportation..."
+                    placeholder={t('namePlaceholder')}
                     value={formData.categoryName}
                     onChange={(e) => handleFieldChange('categoryName', e.target.value)}
                     onBlur={() => handleFieldBlur('categoryName')}
@@ -256,7 +259,7 @@ function CategoryFormContent({
                 className="group"
               >
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                  Color <span className="text-red-500">*</span>
+                  {t('color')} <span className="text-red-500">*</span>
                 </label>
                 <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
                   {COLOR_PALETTE.map((color) => (
@@ -272,6 +275,8 @@ function CategoryFormContent({
                           : 'hover:ring-2 hover:ring-slate-300 dark:hover:ring-slate-600'
                       }`}
                       style={{ backgroundColor: color }}
+                      aria-label={t('pickColor', { color })}
+                      aria-pressed={formData.color === color}
                     />
                   ))}
                 </div>
@@ -301,7 +306,7 @@ function CategoryFormContent({
                   disabled={isLoading}
                   className="h-11 flex-1 rounded-lg border-2 font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
                 >
-                  Cancel
+                  {t('cancel')}
                 </Button>
                 <motion.button
                   whileHover={{ scale: 1.02 }}
@@ -315,11 +320,7 @@ function CategoryFormContent({
                   }}
                 >
                   <FolderKanban className="h-4 w-4 shrink-0" />
-                  {isLoading
-                    ? 'Saving...'
-                    : initialData
-                    ? 'Update Category'
-                    : 'Add Category'}
+                  {isLoading ? t('saving') : initialData ? t('update') : t('add')}
                 </motion.button>
               </motion.div>
             </form>

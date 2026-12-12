@@ -10,7 +10,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
+import { toIntlLocale } from '@/i18n/config'
 import { toast } from 'sonner'
 import { Bot, Check, Copy, KeyRound, Link2, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -284,6 +285,7 @@ export function McpTokensSettings({
   mcpUrl,
 }: McpTokensSettingsProps) {
   const t = useTranslations('McpTokens')
+  const intlLocale = toIntlLocale(useLocale())
   const router = useRouter()
   const [tokens, setTokens] = useState<McpTokenListItem[]>(initialTokens)
   const [apps, setApps] = useState<ConnectedAppItem[]>(initialApps)
@@ -328,7 +330,8 @@ export function McpTokensSettings({
     return result.success
   }
 
-  const formatDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString() : null)
+  const formatDate = (d: Date | string | null) =>
+    d ? new Date(d).toLocaleDateString(intlLocale) : null
 
   return (
     <Card>
