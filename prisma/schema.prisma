@@ -44,6 +44,7 @@ model User {
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
   incomeAccrualSkips IncomeAccrualSkip[]
   auditLogs      AuditLog[]
+  pendingActions PendingAction[]
   importBatches  ImportBatch[]
 }
 
@@ -105,6 +106,27 @@ model AuditLog {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// Phase 5 safety layer: a large MCP write (Claude) held for the user's
+// confirmation in the app. Confirming runs the stored, re-validated tool input
+// once; proposals expire 15 minutes after creation.
+model PendingAction {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  action     String    // write tool name, e.g. "apply_prepayment"
+  payload    Json      // the validated tool input (re-validated before it runs)
+  status     String    @default("PENDING") // PENDING | CONFIRMED | REJECTED | EXPIRED | FAILED
+  tokenId    String?   @db.Uuid // McpAccessToken that proposed it (id only)
+  clientName String?   // token / connected-app name at proposal time
+  message    String?   // failure reason when a confirmed action could not run
+  expiresAt  DateTime  // createdAt + 15 minutes
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
 }
 
 // OAuth 2.1 authorization server for the MCP endpoint (Claude.ai custom

@@ -58,8 +58,14 @@ const mockData = vi.hoisted(() => {
 
 vi.mock('@/lib/services/mcp-data', () => mockData)
 
-const { mockAudit } = vi.hoisted(() => ({ mockAudit: vi.fn() }))
+const { mockAudit, mockCreatePending, mockRates } = vi.hoisted(() => ({
+  mockAudit: vi.fn(),
+  mockCreatePending: vi.fn(),
+  mockRates: vi.fn(),
+}))
 vi.mock('@/lib/services/mcp-audit', () => ({ recordMcpAudit: mockAudit }))
+vi.mock('@/lib/services/mcp-pending', () => ({ createPendingAction: mockCreatePending }))
+vi.mock('@/lib/services/currency', () => ({ getMainCurrencyRates: mockRates }))
 
 import { OutcomeError } from './outcome'
 import {
@@ -160,6 +166,8 @@ const WRITE_TOOLS = [
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockCreatePending.mockResolvedValue({ id: 'pa-1', expiresAt: new Date('2026-12-12T10:15:00Z') })
+  mockRates.mockResolvedValue({ usd: { code: 'USD', rate: 2.7 }, eur: null })
 })
 
 describe('principalFromContext', () => {
@@ -285,6 +293,67 @@ describe('guard — audit log of writes', () => {
     }
     await tools.get('get_dashboard')!.cb({}, READ_CTX)
     expect(mockAudit).not.toHaveBeenCalled()
+  })
+})
+
+describe('large writes become pending actions', () => {
+  it('writes a ≤100 GEL expense directly', async () => {
+    const tools = captureTools()
+    mockData.mcpAddTransaction.mockResolvedValue({ ok: true, data: { id: 't1' } })
+    const r = await tools.get('add_transaction')!.cb({ amount: 100, categoryName: 'Food' }, WRITE_CTX)
+    expect(parse(r)).toEqual({ id: 't1' })
+    expect(mockCreatePending).not.toHaveBeenCalled()
+    expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'add_transaction', result: 'SUCCESS' }))
+  })
+
+  it('holds a larger expense for confirmation without writing it', async () => {
+    const tools = captureTools()
+    const input = { amount: 500, categoryName: 'Tech', date: '2026-12-10' }
+    const r = await tools.get('add_transaction')!.cb(input, WRITE_CTX)
+    expect(mockData.mcpAddTransaction).not.toHaveBeenCalled()
+    expect(mockCreatePending).toHaveBeenCalledWith({
+      userId: 'user-a',
+      action: 'add_transaction',
+      payload: input,
+      tokenId: 't1',
+      clientName: null,
+    })
+    expect(r.isError).toBeUndefined()
+    expect(parse(r)).toMatchObject({
+      status: 'PENDING_CONFIRMATION',
+      pendingActionId: 'pa-1',
+      expiresAt: '2026-12-12T10:15:00.000Z',
+    })
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'add_transaction', result: 'PENDING_CONFIRMATION' })
+    )
+  })
+
+  it('converts foreign-currency expenses to GEL for the threshold', async () => {
+    const tools = captureTools()
+    mockData.mcpAddTransaction.mockResolvedValue({ ok: true, data: {} })
+    await tools.get('add_transaction')!.cb({ amount: 30, currency: 'USD', categoryName: 'Food' }, WRITE_CTX) // 81 GEL
+    expect(mockData.mcpAddTransaction).toHaveBeenCalledTimes(1)
+    await tools.get('add_transaction')!.cb({ amount: 40, currency: 'USD', categoryName: 'Food' }, WRITE_CTX) // 108 GEL
+    await tools.get('add_transaction')!.cb({ amount: 1, currency: 'EUR', categoryName: 'Food' }, WRITE_CTX) // no rate
+    expect(mockData.mcpAddTransaction).toHaveBeenCalledTimes(1)
+    expect(mockCreatePending).toHaveBeenCalledTimes(2)
+  })
+
+  it('always holds goal contributions and prepayments, whatever the amount', async () => {
+    const tools = captureTools()
+    await tools.get('contribute_to_goal')!.cb({ goalId: UUID_A, amount: 1 }, WRITE_CTX)
+    await tools.get('apply_prepayment')!.cb({ debtId: UUID_A, type: 'lump_sum', amount: 2000 }, WRITE_CTX)
+    expect(mockData.mcpContributeToGoal).not.toHaveBeenCalled()
+    expect(mockData.mcpApplyPrepayment).not.toHaveBeenCalled()
+    expect(mockCreatePending.mock.calls.map((c) => c[0].action)).toEqual(['contribute_to_goal', 'apply_prepayment'])
+  })
+
+  it('a read-only token cannot even create a proposal', async () => {
+    const tools = captureTools()
+    const r = await tools.get('apply_prepayment')!.cb({ debtId: UUID_A, type: 'lump_sum', amount: 2000 }, READ_CTX)
+    expect(r.isError).toBe(true)
+    expect(mockCreatePending).not.toHaveBeenCalled()
   })
 })
 
@@ -431,9 +500,6 @@ describe('registerExtrackerTools — behaviour', () => {
 
     await tools.get('update_payment_card')!.cb({ cardId: UUID_A, nickname: 'Main' }, WRITE_CTX)
     expect(mockData.mcpUpdatePaymentCard).toHaveBeenCalledWith('user-a', UUID_A, { nickname: 'Main' })
-
-    await tools.get('contribute_to_goal')!.cb({ goalId: UUID_A, amount: 50 }, WRITE_CTX)
-    expect(mockData.mcpContributeToGoal).toHaveBeenCalledWith('user-a', UUID_A, { amount: 50, date: undefined })
 
     await tools.get('withdraw_from_goal')!.cb({ goalId: UUID_A, amount: 50, reason: 'repair', date: '2026-09-01' }, WRITE_CTX)
     expect(mockData.mcpWithdrawFromGoal).toHaveBeenCalledWith('user-a', UUID_A, { amount: 50, reason: 'repair', date: expect.any(Date) })

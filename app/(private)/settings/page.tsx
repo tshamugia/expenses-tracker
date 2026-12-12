@@ -10,7 +10,7 @@ import { ClaudeActivitySettings } from '@/components/settings/claude-activity-se
 import { getUserSettings, getSubscriptionPlans } from '@/lib/actions/settings-actions'
 import { listMcpTokens } from '@/lib/actions/mcp-token-actions'
 import { listConnectedApps } from '@/lib/actions/mcp-oauth-actions'
-import { listClaudeActivity } from '@/lib/actions/mcp-activity-actions'
+import { listClaudeActivity, listPendingClaudeActions } from '@/lib/actions/mcp-activity-actions'
 import { resolveMcpResourceUrl } from '@/lib/services/mcp-oauth'
 import { isBillingEnabled } from '@/lib/utils/billing'
 import { Card, CardContent } from '@/components/ui/card'
@@ -26,12 +26,13 @@ export const dynamic = 'force-dynamic'
 async function SettingsContent() {
   // Plans are hidden until real billing exists (BILLING_ENABLED, default off).
   const billingEnabled = isBillingEnabled()
-  const [settingsResult, plansResult, tokensResult, appsResult, activityResult] = await Promise.all([
+  const [settingsResult, plansResult, tokensResult, appsResult, activityResult, pendingResult] = await Promise.all([
     getUserSettings(),
     billingEnabled ? getSubscriptionPlans() : null,
     listMcpTokens(),
     listConnectedApps(),
     listClaudeActivity(1),
+    listPendingClaudeActions(),
   ])
 
   if (!settingsResult.success) {
@@ -79,8 +80,11 @@ async function SettingsContent() {
         mcpUrl={resolveMcpResourceUrl()}
       />
 
-      {/* Claude activity: audit log of MCP writes */}
-      <ClaudeActivitySettings initial={activityResult.success ? activityResult.data : null} />
+      {/* Claude activity: proposals awaiting confirmation + audit log of MCP writes */}
+      <ClaudeActivitySettings
+        initial={activityResult.success ? activityResult.data : null}
+        pending={pendingResult.success ? pendingResult.data : []}
+      />
 
       {/* Subscription Plans (only when billing is enabled) */}
       {plansResult?.success && (
