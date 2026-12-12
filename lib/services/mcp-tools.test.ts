@@ -208,35 +208,6 @@ describe('guard', () => {
   })
 })
 
-describe('history & affordability tools', () => {
-  it('get_monthly_history passes the window size and validates it', async () => {
-    const tools = captureTools()
-    mockData.mcpGetMonthlyHistory.mockResolvedValue({ months: [], trend: {}, currency: 'GEL' })
-    await tools.get('get_monthly_history')!.cb({}, READ_CTX)
-    await tools.get('get_monthly_history')!.cb({ months: 6 }, READ_CTX)
-    expect(mockData.mcpGetMonthlyHistory.mock.calls).toEqual([
-      ['user-a', undefined],
-      ['user-a', 6],
-    ])
-    const schema = tools.get('get_monthly_history')!.config.inputSchema!
-    expect(schema.safeParse({ months: 0 }).success).toBe(false)
-    expect(schema.safeParse({ months: 25 }).success).toBe(false)
-    expect(schema.safeParse({ months: 1.5 }).success).toBe(false)
-  })
-
-  it('check_affordability is read-only and passes amount + currency for the token user', async () => {
-    const tools = captureTools()
-    mockData.mcpCheckAffordability.mockResolvedValue({ verdict: 'fits_free' })
-    const r = await tools.get('check_affordability')!.cb({ amount: 800, currency: 'GEL', userId: 'attacker' }, READ_CTX)
-    expect(parse(r)).toEqual({ verdict: 'fits_free' })
-    expect(mockData.mcpCheckAffordability).toHaveBeenCalledWith('user-a', { amount: 800, currency: 'GEL' })
-    expect(tools.get('check_affordability')!.config.annotations?.readOnlyHint).toBe(true)
-    const schema = tools.get('check_affordability')!.config.inputSchema!
-    expect(schema.safeParse({ amount: -1 }).success).toBe(false)
-    expect(schema.safeParse({ amount: 10, currency: 'JPY' }).success).toBe(false)
-  })
-})
-
 describe('registerExtrackerTools — surface', () => {
   it('registers exactly the documented tools with correct read-only / destructive annotations', () => {
     const tools = captureTools()
@@ -529,5 +500,34 @@ describe('input schemas reject malformed arguments', () => {
     expect(card.safeParse({ cardholderName: 'T', cardNumber: '4242424242424242', expiryMonth: 12, expiryYear: 2030 }).success).toBe(false)
     expect(card.safeParse({ cardholderName: 'T S', cardNumber: 'abc', expiryMonth: 12, expiryYear: 2030 }).success).toBe(false)
     expect(card.safeParse({ cardholderName: 'T S', cardNumber: '4242424242424242', expiryMonth: 13, expiryYear: 2030 }).success).toBe(false)
+  })
+})
+
+describe('history & affordability tools', () => {
+  it('get_monthly_history passes the window size and validates it', async () => {
+    const tools = captureTools()
+    mockData.mcpGetMonthlyHistory.mockResolvedValue({ months: [], trend: {}, currency: 'GEL' })
+    await tools.get('get_monthly_history')!.cb({}, READ_CTX)
+    await tools.get('get_monthly_history')!.cb({ months: 6 }, READ_CTX)
+    expect(mockData.mcpGetMonthlyHistory.mock.calls).toEqual([
+      ['user-a', undefined],
+      ['user-a', 6],
+    ])
+    const schema = tools.get('get_monthly_history')!.config.inputSchema!
+    expect(schema.safeParse({ months: 0 }).success).toBe(false)
+    expect(schema.safeParse({ months: 25 }).success).toBe(false)
+    expect(schema.safeParse({ months: 1.5 }).success).toBe(false)
+  })
+
+  it('check_affordability is read-only and passes amount + currency for the token user', async () => {
+    const tools = captureTools()
+    mockData.mcpCheckAffordability.mockResolvedValue({ verdict: 'fits_free' })
+    const r = await tools.get('check_affordability')!.cb({ amount: 800, currency: 'GEL', userId: 'attacker' }, READ_CTX)
+    expect(parse(r)).toEqual({ verdict: 'fits_free' })
+    expect(mockData.mcpCheckAffordability).toHaveBeenCalledWith('user-a', { amount: 800, currency: 'GEL' })
+    expect(tools.get('check_affordability')!.config.annotations?.readOnlyHint).toBe(true)
+    const schema = tools.get('check_affordability')!.config.inputSchema!
+    expect(schema.safeParse({ amount: -1 }).success).toBe(false)
+    expect(schema.safeParse({ amount: 10, currency: 'JPY' }).success).toBe(false)
   })
 })
