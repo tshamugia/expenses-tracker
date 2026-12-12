@@ -78,4 +78,25 @@ describe('POST /api/oauth/token', () => {
     mockExchange.mockResolvedValueOnce(TOKENS)
     expect((await post('grant_type=authorization_code&code=x&client_id=y&code_verifier=z', '198.51.100.8')).status).toBe(200)
   })
+  it('does not reset the failure count after a successful exchange', async () => {
+    const ip = '198.51.100.20'
+    const body = 'grant_type=authorization_code&code=x&client_id=y&code_verifier=z'
+    for (let i = 0; i < 19; i++) {
+      mockExchange.mockRejectedValueOnce(new OAuthRequestError('invalid_grant', 'bad'))
+      expect((await post(body, ip)).status).toBe(400)
+      // A valid exchange in between must not restore the budget.
+      expect((await post(body, ip)).status).toBe(200)
+    }
+    mockExchange.mockRejectedValueOnce(new OAuthRequestError('invalid_grant', 'bad'))
+    await post(body, ip)
+    expect((await post(body, ip)).status).toBe(429)
+  })
+
+  it('keys on the proxy-appended (right-most) X-Forwarded-For hop', async () => {
+    mockExchange.mockRejectedValue(new OAuthRequestError('invalid_grant', 'bad'))
+    const body = 'grant_type=authorization_code&code=x&client_id=y&code_verifier=z'
+    // Rotating a spoofed left-most value does not dodge the limit.
+    for (let i = 0; i < 20; i++) await post(body, `10.0.0.${i}, 198.51.100.30`)
+    expect((await post(body, '10.9.9.9, 198.51.100.30')).status).toBe(429)
+  })
 })
