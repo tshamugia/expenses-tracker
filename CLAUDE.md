@@ -334,7 +334,7 @@ import { signOut } from 'next-auth/react'
 await signOut({ callbackUrl: '/' })
 ```
 
-Protected routes are automatically handled by auth.config.ts callbacks. Routes under `/dashboard`, `/expenses`, `/categories`, `/payments`, `/profile`, `/notifications`, and `/settings` require authentication.
+Protected routes are handled by the `authorized` callback in auth.config.ts (rules in `lib/auth/route-access.ts`). Every top-level folder under `app/(private)/` must be listed in `PROTECTED_ROUTES`; `lib/auth/route-access.test.ts` fails otherwise. The credentials rate limit and email-verified check run inside the Credentials provider's `authorize()` (`lib/auth/verify-credentials.ts`), so they cover every sign-in path.
 
 ## Tech Stack
 
