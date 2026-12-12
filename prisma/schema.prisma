@@ -44,6 +44,7 @@ model User {
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
   incomeAccrualSkips IncomeAccrualSkip[]
   auditLogs      AuditLog[]
+  importBatches  ImportBatch[]
 }
 
 // Legacy table from an earlier auth implementation; still present on the live
@@ -626,6 +627,63 @@ model ExchangeRate {
   rateDate  String   // NBG publication date of this rate
   data      Json     // full NBG CurrencyRate payload
   updatedAt DateTime @updatedAt
+}
+
+// ============================================================================
+// Phase 6A — bank statement import
+// ============================================================================
+
+enum ImportStatus {
+  PROCESSING
+  REVIEW_NEEDED // some rows still wait in the review queue
+  COMPLETED
+  FAILED
+}
+
+enum ImportRowStatus {
+  AUTO_CATEGORIZED // a rule categorised it → Transaction created on upload
+  NEEDS_REVIEW // waits for the user in the review queue
+  DUPLICATE // already in the ledger (or in another pending import) → skipped
+  CONFIRMED // the user confirmed it → Transaction created (or linked to a manual one)
+  IGNORED // the user rejected it (e.g. a transfer between own accounts)
+}
+
+model ImportBatch {
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @db.Uuid
+  bank          String // "CSV" (custom column mapping) | "TBC" | "BOG"
+  fileName      String
+  status        ImportStatus @default(PROCESSING)
+  totalRows     Int          @default(0)
+  autoRows      Int          @default(0)
+  reviewRows    Int          @default(0)
+  duplicateRows Int          @default(0)
+  skippedRows   Int          @default(0) // lines that could not be parsed
+  createdAt     DateTime     @default(now())
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rows ImportRow[]
+
+  @@index([userId, createdAt])
+}
+
+model ImportRow {
+  id                  String          @id @default(uuid()) @db.Uuid
+  batchId             String          @db.Uuid
+  externalId          String // "import:<bank>:<id>" or "import:h:<sha256>" (see statement-import/external-id.ts)
+  date                DateTime // date-only, stored as UTC midnight
+  amount              Decimal         @db.Decimal(12, 2) // negative = expense, positive = income
+  currency            String
+  description         String // the bank's raw description
+  status              ImportRowStatus
+  categoryId          String?         @db.Uuid
+  transactionId       String?         @db.Uuid // the Transaction created from (or linked to) this row
+  possibleDuplicateId String?         @db.Uuid // a manual Transaction that looks like the same payment
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, status])
+  @@index([externalId])
 }
 
 /// Ledger of scheduled job runs (cron). One row per job per period ("YYYY-MM"
