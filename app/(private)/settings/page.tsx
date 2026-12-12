@@ -12,6 +12,7 @@ import { listMcpTokens } from '@/lib/actions/mcp-token-actions'
 import { listConnectedApps } from '@/lib/actions/mcp-oauth-actions'
 import { listClaudeActivity, listPendingClaudeActions } from '@/lib/actions/mcp-activity-actions'
 import { resolveMcpResourceUrl } from '@/lib/services/mcp-oauth'
+import { isBillingEnabled } from '@/lib/utils/billing'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -23,9 +24,11 @@ export const metadata = {
 export const dynamic = 'force-dynamic'
 
 async function SettingsContent() {
+  // Plans are hidden until real billing exists (BILLING_ENABLED, default off).
+  const billingEnabled = isBillingEnabled()
   const [settingsResult, plansResult, tokensResult, appsResult, activityResult, pendingResult] = await Promise.all([
     getUserSettings(),
-    getSubscriptionPlans(),
+    billingEnabled ? getSubscriptionPlans() : null,
     listMcpTokens(),
     listConnectedApps(),
     listClaudeActivity(1),
@@ -44,7 +47,7 @@ async function SettingsContent() {
     )
   }
 
-  if (!plansResult.success) {
+  if (plansResult && !plansResult.success) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <Card className="border-destructive">
@@ -83,11 +86,13 @@ async function SettingsContent() {
         pending={pendingResult.success ? pendingResult.data : []}
       />
 
-      {/* Subscription Plans */}
-      <SubscriptionPlans
-        settings={settingsResult.data}
-        plans={plansResult.data}
-      />
+      {/* Subscription Plans (only when billing is enabled) */}
+      {plansResult?.success && (
+        <SubscriptionPlans
+          settings={settingsResult.data}
+          plans={plansResult.data}
+        />
+      )}
     </>
   )
 }
@@ -109,17 +114,6 @@ function SettingsSkeleton() {
         ))}
       </div>
 
-      {/* Subscription Plans Skeleton */}
-      <Card>
-        <CardContent className="pt-6">
-          <Skeleton className="h-6 w-48 mb-4" />
-          <div className="grid gap-6 lg:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-96" />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
     </>
   )
 }
@@ -135,7 +129,7 @@ export default function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
           <p className="text-muted-foreground">
-            Manage your application preferences and subscription
+            Manage your application preferences
           </p>
         </div>
       </div>

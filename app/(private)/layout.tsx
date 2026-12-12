@@ -18,5 +18,12 @@ export default async function DashboardLayout({
   const defaultCurrency =
     settings.success && settings.data ? settings.data.defaultCurrency : FALLBACK_CURRENCY
 
-  return <AppLayout defaultCurrency={defaultCurrency}>{children}</AppLayout>
+  // The saved theme is applied on every device the user signs in on.
+  const theme = settings.success && settings.data ? settings.data.theme : null
+
+  return (
+    <AppLayout defaultCurrency={defaultCurrency} theme={theme}>
+      {children}
+    </AppLayout>
+  )
 }

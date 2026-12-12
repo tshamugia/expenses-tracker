@@ -22,6 +22,7 @@ export const PROTECTED_ROUTES = [
   '/debts',
   '/expenses',
   '/goals',
+  '/import',
   '/income',
   '/notifications',
   '/payments',

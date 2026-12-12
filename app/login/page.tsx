@@ -3,8 +3,10 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Suspense } from 'react'
+import { useTranslations } from 'next-intl'
 
 export default function LoginPage() {
+  const t = useTranslations('AuthPages')
   return (
     <div className="min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-purple-50">
       {/* Animated background elements */}
@@ -19,7 +21,7 @@ export default function LoginPage() {
         <Link href="/">
           <Button variant="ghost" className="gap-2 hover:bg-white/50">
             <ArrowLeft className="h-4 w-4" />
-            Back to Home
+            {t('backToHome')}
           </Button>
         </Link>
       </div>
@@ -52,15 +54,15 @@ export default function LoginPage() {
             </div>
 
             <h2 className="text-4xl lg:text-5xl font-bold text-gray-900 leading-tight">
-              Track Your Expenses
+              {t('heroTitle')}
               <br />
               <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                Stay in Control
+                {t('heroHighlight')}
               </span>
             </h2>
 
             <p className="text-lg text-gray-600 max-w-md mx-auto lg:mx-0">
-              Join thousands of users who are managing their finances smarter with automated expense tracking and payment reminders.
+              {t('heroDescription')}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-6 pt-4 justify-center lg:justify-start">
@@ -70,7 +72,7 @@ export default function LoginPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <span className="text-sm font-medium text-gray-700">Smart Tracking</span>
+                <span className="text-sm font-medium text-gray-700">{t('featureTracking')}</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-100">
@@ -78,7 +80,7 @@ export default function LoginPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                   </svg>
                 </div>
-                <span className="text-sm font-medium text-gray-700">Auto Reminders</span>
+                <span className="text-sm font-medium text-gray-700">{t('featureReminders')}</span>
               </div>
             </div>
           </div>
@@ -95,7 +97,7 @@ export default function LoginPage() {
       {/* Footer */}
       <div className="absolute bottom-6 left-0 right-0 text-center text-sm text-gray-500">
         <p>
-          Protected by industry-standard encryption • Made with ❤️ for better financial management
+          {t('footer')}
         </p>
       </div>
     </div>

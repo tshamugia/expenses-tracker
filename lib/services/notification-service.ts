@@ -203,6 +203,7 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
               userId: user.id,
             },
             paid: false,
+            skippedAt: null,
             OR: [
               // Payments due in exactly notifyBeforeDays days
               {
@@ -530,6 +531,7 @@ export async function sendUserPaymentNotifications(
           userId,
         },
         paid: false,
+        skippedAt: null,
         OR: [
           // Payments due in exactly notifyBeforeDays days
           {

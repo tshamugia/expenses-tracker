@@ -77,6 +77,9 @@ export async function sendPasswordResetEmail({
   userName,
 }: SendPasswordResetEmailParams): Promise<{ success: boolean; error?: string }> {
   try {
+    const locale = await resolveLocale()
+    const t = await getServerTranslator('PasswordResetEmail')
+    const tc = await getServerTranslator('CodeEmail')
     // If no API key configured, log to console (development fallback)
     if (!process.env.RESEND_API_KEY) {
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
@@ -93,14 +96,14 @@ export async function sendPasswordResetEmail({
     const { error } = await resend.emails.send({
       from: getEmailFrom(),
       to: [email],
-      subject: 'Reset Your Password - ExtraTracker',
+      subject: t('subject'),
       html: `
         <!DOCTYPE html>
-        <html>
+        <html lang="${locale}">
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Reset Your Password</title>
+            <title>${t('heading')}</title>
           </head>
           <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6;">
             <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f4f6; padding: 40px 20px;">
@@ -110,7 +113,7 @@ export async function sendPasswordResetEmail({
                     <!-- Header -->
                     <tr>
                       <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px 8px 0 0;">
-                        <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">Reset Your Password</h1>
+                        <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">${t('heading')}</h1>
                       </td>
                     </tr>
 
@@ -118,10 +121,10 @@ export async function sendPasswordResetEmail({
                     <tr>
                       <td style="padding: 40px;">
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          Hi ${userName || 'there'},
+                          ${userName ? tc('greeting', { name: escapeHtml(userName) }) : tc('greetingNoName')}
                         </p>
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          We received a request to reset your password for your ExtraTracker account. Use the code below to reset your password:
+                          ${t('intro')}
                         </p>
 
                         <!-- Reset Code -->
@@ -136,11 +139,11 @@ export async function sendPasswordResetEmail({
                         </table>
 
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          This code will expire in <strong>15 minutes</strong>.
+                          ${tc.markup('expires', { strong: (chunks) => `<strong>${chunks}</strong>` })}
                         </p>
 
                         <p style="margin: 0 0 20px; color: #6b7280; font-size: 14px; line-height: 20px;">
-                          If you didn't request this password reset, you can safely ignore this email. Your password will remain unchanged.
+                          ${t('ignore')}
                         </p>
                       </td>
                     </tr>
@@ -149,10 +152,10 @@ export async function sendPasswordResetEmail({
                     <tr>
                       <td style="padding: 30px 40px; background-color: #f9fafb; border-radius: 0 0 8px 8px; text-align: center;">
                         <p style="margin: 0; color: #6b7280; font-size: 14px; line-height: 20px;">
-                          © ${new Date().getFullYear()} ExtraTracker. All rights reserved.
+                          ${tc('rights', { year: new Date().getFullYear() })}
                         </p>
                         <p style="margin: 10px 0 0; color: #9ca3af; font-size: 12px; line-height: 18px;">
-                          This is an automated message, please do not reply.
+                          ${tc('automated')}
                         </p>
                       </td>
                     </tr>
@@ -190,13 +193,12 @@ export async function sendVerificationEmail({
   purpose = 'signup',
 }: SendVerificationEmailParams): Promise<{ success: boolean; error?: string }> {
   const isEmailChange = purpose === 'email-change'
-  const intro = isEmailChange
-    ? 'You asked to use this address for your ExtraTracker account. Enter the code below to confirm the change:'
-    : 'Welcome to ExtraTracker! Please confirm your email address using the code below to activate your account:'
-  const ignoreNote = isEmailChange
-    ? "If you didn't ask for this, you can safely ignore this email; nothing will change."
-    : "If you didn't create an ExtraTracker account, you can safely ignore this email."
   try {
+    const locale = await resolveLocale()
+    const t = await getServerTranslator('VerificationEmail')
+    const tc = await getServerTranslator('CodeEmail')
+    const intro = isEmailChange ? t('introEmailChange') : t('introSignup')
+    const ignoreNote = isEmailChange ? t('ignoreEmailChange') : t('ignoreSignup')
     // If no API key configured, log to console (development fallback)
     if (!process.env.RESEND_API_KEY) {
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
@@ -213,14 +215,14 @@ export async function sendVerificationEmail({
     const { error } = await resend.emails.send({
       from: getEmailFrom(),
       to: [email],
-      subject: 'Verify Your Email - ExtraTracker',
+      subject: t('subject'),
       html: `
         <!DOCTYPE html>
-        <html>
+        <html lang="${locale}">
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Verify Your Email</title>
+            <title>${t('heading')}</title>
           </head>
           <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6;">
             <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f4f6; padding: 40px 20px;">
@@ -230,7 +232,7 @@ export async function sendVerificationEmail({
                     <!-- Header -->
                     <tr>
                       <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px 8px 0 0;">
-                        <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">Verify Your Email</h1>
+                        <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">${t('heading')}</h1>
                       </td>
                     </tr>
 
@@ -238,7 +240,7 @@ export async function sendVerificationEmail({
                     <tr>
                       <td style="padding: 40px;">
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          Hi ${userName || 'there'},
+                          ${userName ? tc('greeting', { name: escapeHtml(userName) }) : tc('greetingNoName')}
                         </p>
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
                           ${intro}
@@ -256,7 +258,7 @@ export async function sendVerificationEmail({
                         </table>
 
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          This code will expire in <strong>15 minutes</strong>.
+                          ${tc.markup('expires', { strong: (chunks) => `<strong>${chunks}</strong>` })}
                         </p>
 
                         <p style="margin: 0 0 20px; color: #6b7280; font-size: 14px; line-height: 20px;">
@@ -269,10 +271,10 @@ export async function sendVerificationEmail({
                     <tr>
                       <td style="padding: 30px 40px; background-color: #f9fafb; border-radius: 0 0 8px 8px; text-align: center;">
                         <p style="margin: 0; color: #6b7280; font-size: 14px; line-height: 20px;">
-                          © ${new Date().getFullYear()} ExtraTracker. All rights reserved.
+                          ${tc('rights', { year: new Date().getFullYear() })}
                         </p>
                         <p style="margin: 10px 0 0; color: #9ca3af; font-size: 12px; line-height: 18px;">
-                          This is an automated message, please do not reply.
+                          ${tc('automated')}
                         </p>
                       </td>
                     </tr>

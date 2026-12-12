@@ -33,12 +33,9 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
-      # Lint is non-blocking: the repo has pre-existing lint debt (23 errors)
-      # unrelated to deployment. Findings stay visible; they don't block deploys.
-      # Typecheck below IS the hard gate. See implementation.md.
-      - name: Lint (non-blocking)
-        continue-on-error: true
-        run: npm run lint
+      # Lint is a hard gate: errors and warnings both fail the job.
+      - name: Lint
+        run: npm run lint -- --max-warnings=0
 
       - name: Typecheck
         run: npx tsc --noEmit

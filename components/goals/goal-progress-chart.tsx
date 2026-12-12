@@ -8,6 +8,7 @@
 
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import {
   CartesianGrid,
   Legend,
@@ -32,6 +33,7 @@ export function GoalProgressChart({
   targetAmount,
 }: GoalProgressChartProps) {
   const t = useTranslations('GoalDetail')
+  const dateLocale = useDateFnsLocale()
 
   // Running "saved" balance, accumulated through the reduce accumulator (no
   // render-time mutation of an outer variable).
@@ -39,7 +41,7 @@ export function GoalProgressChart({
     (acc, c) => {
       const prev = acc.length ? acc[acc.length - 1].saved : 0
       acc.push({
-        date: format(new Date(c.date), 'dd MMM'),
+        date: format(new Date(c.date), 'dd MMM', { locale: dateLocale }),
         saved: Math.round((prev + c.amount) * 100) / 100,
       })
       return acc
