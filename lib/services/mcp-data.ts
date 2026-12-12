@@ -83,6 +83,9 @@ import type { SerializedTransaction, TransactionType, UpdateTransactionInput } f
 export const MCP_MAX_LIST = 200
 export const MCP_DEFAULT_LIST = 50
 
+/** Ledger entries written through the MCP server are attributed to Claude. */
+export const MCP_ENTRY_SOURCE = 'CLAUDE' as const
+
 export type McpWriteOutcome<T> = Outcome<T>
 
 // --- reads -------------------------------------------------------------------
@@ -393,7 +396,7 @@ export async function mcpMarkExpensePaid(
   userId: string,
   expenseId: string
 ): Promise<McpWriteOutcome<McpExpenseItem>> {
-  const result = await markExpensePaidForUser(userId, expenseId)
+  const result = await markExpensePaidForUser(userId, expenseId, MCP_ENTRY_SOURCE)
   return fromExpenseResult(result, 'Failed to mark expense as paid')
 }
 
@@ -432,13 +435,17 @@ export async function mcpAddTransaction(
   const resolved = await resolveCategoryId(userId, input)
   if (!resolved.ok) return resolved
 
-  const outcome = await addExpenseTransaction(userId, {
-    amount: input.amount,
-    categoryId: resolved.data,
-    currency: input.currency,
-    description: input.description,
-    date: input.date,
-  })
+  const outcome = await addExpenseTransaction(
+    userId,
+    {
+      amount: input.amount,
+      categoryId: resolved.data,
+      currency: input.currency,
+      description: input.description,
+      date: input.date,
+    },
+    MCP_ENTRY_SOURCE
+  )
   return outcome.ok ? ok(outcome.data) : fail(outcome.error)
 }
 
@@ -527,13 +534,18 @@ export async function mcpRecordIncome(
     if (!source) return fail(`Income source "${input.incomeSourceName}" not found`)
     incomeSourceId = source.id
   }
-  return recordIncomeForUser(userId, {
-    amount: input.amount,
-    currency: input.currency,
-    incomeSourceId,
-    description: input.description,
-    date: input.date,
-  })
+  return recordIncomeForUser(
+    userId,
+    {
+      amount: input.amount,
+      currency: input.currency,
+      incomeSourceId,
+      description: input.description,
+      date: input.date,
+    },
+    undefined, // now
+    MCP_ENTRY_SOURCE
+  )
 }
 
 // --- writes: goals -----------------------------------------------------------
@@ -588,7 +600,7 @@ export function mcpContributeToGoal(
   goalId: string,
   input: { amount: number; date?: Date }
 ): Promise<McpWriteOutcome<{ achieved: boolean }>> {
-  return contributeToGoalForUser(userId, goalId, input)
+  return contributeToGoalForUser(userId, goalId, input, undefined, MCP_ENTRY_SOURCE)
 }
 
 export async function mcpWithdrawFromGoal(
@@ -596,7 +608,7 @@ export async function mcpWithdrawFromGoal(
   goalId: string,
   input: { amount: number; reason: string; date?: Date }
 ): Promise<McpWriteOutcome<{ goalId: string; withdrawn: number }>> {
-  const outcome = await withdrawFromGoalForUser(userId, goalId, input)
+  const outcome = await withdrawFromGoalForUser(userId, goalId, input, undefined, MCP_ENTRY_SOURCE)
   return outcome.ok ? ok({ goalId, withdrawn: input.amount }) : outcome
 }
 
@@ -713,10 +725,13 @@ export async function mcpRecordDebtPayment(
     if (!next) return fail('Debt not found, access denied, or no unpaid installments')
     scheduleItemId = next.id
   }
-  const outcome = await recordDebtPaymentForUser(userId, scheduleItemId, {
-    amount: input.amount,
-    paidAt: input.paidAt,
-  })
+  const outcome = await recordDebtPaymentForUser(
+    userId,
+    scheduleItemId,
+    { amount: input.amount, paidAt: input.paidAt },
+    undefined, // now
+    MCP_ENTRY_SOURCE
+  )
   return outcome.ok ? ok({ ...outcome.data, scheduleItemId }) : outcome
 }
 
@@ -733,7 +748,7 @@ export function mcpApplyPrepayment(
   debtId: string,
   input: SimulatePrepaymentInput
 ): Promise<McpWriteOutcome<PrepaymentSimulation>> {
-  return applyPrepaymentForUser(userId, debtId, input)
+  return applyPrepaymentForUser(userId, debtId, input, undefined, MCP_ENTRY_SOURCE)
 }
 
 // --- writes: monthly plan ----------------------------------------------------

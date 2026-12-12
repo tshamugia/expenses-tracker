@@ -61,6 +61,8 @@ export interface ExpenseListItem {
   isRecurring: boolean
   recurrenceRule: string | null
   paymentCard: PaymentCardInfo | null
+  /** Free-text notes; optional so list builders that don't need it can omit it */
+  description?: string | null
 }
 
 export interface DashboardStats {

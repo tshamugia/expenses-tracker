@@ -12,6 +12,7 @@
  */
 
 import { cache } from 'react'
+import type { EntrySource } from '@/types/transaction-types'
 import {
   findExpensesByUserId,
   findExpensesWithFilters,
@@ -534,7 +535,8 @@ export async function deleteExpenseForUser(
  */
 export async function markExpensePaidForUser(
   userId: string,
-  expenseId: string
+  expenseId: string,
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<ActionResult<SerializedExpenseWithPayments>> {
   try {
     // SECURITY: Verify expense belongs to user
@@ -598,7 +600,7 @@ export async function markExpensePaidForUser(
           categoryId: ledgerCategory?.id ?? null,
           expenseId: expense.id,
           description: expense.title,
-          entrySource: 'MANUAL',
+          entrySource,
         },
       }),
     ])
