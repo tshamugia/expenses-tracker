@@ -9,10 +9,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { requestPasswordReset } from '@/lib/actions/password-reset-actions'
 
 export function ForgotPasswordForm() {
   const router = useRouter()
+  const t = useTranslations('ForgotPasswordForm')
   const [email, setEmail] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
@@ -24,7 +26,7 @@ export function ForgotPasswordForm() {
       const result = await requestPasswordReset(email)
 
       if (result.success) {
-        toast.success('Reset code sent!', {
+        toast.success(t('codeSent'), {
           description: result.data.message,
         })
         // Redirect to reset page with email
@@ -34,7 +36,7 @@ export function ForgotPasswordForm() {
       }
     } catch (error) {
       console.error('Error requesting password reset:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setIsLoading(false)
     }
@@ -58,10 +60,10 @@ export function ForgotPasswordForm() {
             <KeyRound className="h-8 w-8" />
           </motion.div>
           <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            Forgot Password?
+            {t('title')}
           </CardTitle>
           <CardDescription className="text-base">
-            No worries! We&apos;ll send you a reset code to your email.
+            {t('description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -69,14 +71,14 @@ export function ForgotPasswordForm() {
             {/* Email Field */}
             <div className="space-y-2">
               <Label htmlFor="email" className="text-sm font-medium">
-                Email Address
+                {t('email')}
               </Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="email"
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder={t('emailPlaceholder')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="pl-10 h-11"
@@ -98,7 +100,7 @@ export function ForgotPasswordForm() {
                 />
               ) : (
                 <>
-                  Send Reset Code
+                  {t('submit')}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </>
               )}
@@ -107,19 +109,19 @@ export function ForgotPasswordForm() {
 
           {/* Info Message */}
           <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">
-            <p className="font-medium mb-1">What happens next?</p>
+            <p className="font-medium mb-1">{t('nextTitle')}</p>
             <ul className="list-disc list-inside text-blue-700 space-y-1">
-              <li>We&apos;ll send a 6-digit code to your email</li>
-              <li>The code expires in 15 minutes</li>
-              <li>Use it to set a new password</li>
+              <li>{t('nextStep1')}</li>
+              <li>{t('nextStep2')}</li>
+              <li>{t('nextStep3')}</li>
             </ul>
           </div>
 
           {/* Back to login */}
           <div className="text-center text-sm text-muted-foreground">
-            Remember your password?{' '}
+            {t('remember')}{' '}
             <a href="/login" className="font-medium text-primary hover:underline">
-              Sign in
+              {t('signIn')}
             </a>
           </div>
 
@@ -142,7 +144,7 @@ export function ForgotPasswordForm() {
               >
                 <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              Secure password reset process
+              {t('secure')}
             </p>
           </motion.div>
         </CardContent>

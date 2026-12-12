@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { formatDistanceToNow } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import {
   Info,
   CheckCircle2,
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { deleteNotification } from '@/lib/actions/notification-actions'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import type { Notification, NotificationType } from '@/types/notification-types'
 
 interface NotificationItemProps {
@@ -71,8 +73,10 @@ const notificationColors: Record<
 }
 
 export function NotificationItem({ notification }: NotificationItemProps) {
+  const dateLocale = useDateFnsLocale()
   const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
+  const t = useTranslations('Notifications.item')
 
   const Icon = notificationIcons[notification.type as NotificationType]
   const colors = notificationColors[notification.type as NotificationType]
@@ -85,14 +89,14 @@ export function NotificationItem({ notification }: NotificationItemProps) {
     try {
       const result = await deleteNotification(notification.id)
       if (result.success) {
-        toast.success('Notification deleted')
+        toast.success(t('deleted'))
         router.refresh()
       } else {
         toast.error(result.error)
         setIsDeleting(false)
       }
     } catch {
-      toast.error('Failed to delete notification')
+      toast.error(t('deleteFailed'))
       setIsDeleting(false)
     }
   }
@@ -133,10 +137,11 @@ export function NotificationItem({ notification }: NotificationItemProps) {
             <p className="text-xs text-muted-foreground">
               {formatDistanceToNow(new Date(notification.createdAt), {
                 addSuffix: true,
+                locale: dateLocale,
               })}
             </p>
             <span className="text-xs text-primary flex items-center gap-1">
-              Read more <ExternalLink className="h-3 w-3" />
+              {t('readMore')} <ExternalLink className="h-3 w-3" />
             </span>
           </div>
         </div>
@@ -148,6 +153,7 @@ export function NotificationItem({ notification }: NotificationItemProps) {
           className="h-8 w-8 shrink-0"
           onClick={handleDelete}
           disabled={isDeleting}
+          aria-label={t('delete')}
         >
           <Trash2 className="h-4 w-4" />
         </Button>

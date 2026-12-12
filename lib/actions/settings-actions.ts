@@ -12,6 +12,7 @@
 import { revalidatePath } from 'next/cache'
 import prisma from '@/lib/db/prisma'
 import { getAuthUserId } from '@/lib/auth/get-session'
+import { isBillingEnabled } from '@/lib/utils/billing'
 import type {
   UserSettings,
   UpdateSettingsInput,
@@ -239,6 +240,15 @@ export async function getSubscriptionPlans(): Promise<
 export async function upgradeSubscription(
   plan: 'pro' | 'business'
 ): Promise<ActionResult<{ message: string }>> {
+  // Billing is switched off (BILLING_ENABLED unset): plans are hidden in the
+  // UI and this public endpoint must not change anything.
+  if (!isBillingEnabled()) {
+    return {
+      success: false,
+      error: 'Billing is not enabled.',
+    }
+  }
+
   // There is no payment processor yet, so upgrading must not change the plan.
   // Re-enable this once real billing (checkout + webhook) exists.
   void plan

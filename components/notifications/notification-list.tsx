@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Check, Trash2, Filter } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -28,6 +29,8 @@ interface NotificationListProps {
 
 export function NotificationList({ notifications }: NotificationListProps) {
   const router = useRouter()
+  const t = useTranslations('Notifications.list')
+  const tType = useTranslations('Notifications.types')
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false)
   const [isDeletingRead, setIsDeletingRead] = useState(false)
   const [filter, setFilter] = useState<NotificationFilter>('all')
@@ -37,13 +40,13 @@ export function NotificationList({ notifications }: NotificationListProps) {
     try {
       const result = await markAllNotificationsAsRead()
       if (result.success) {
-        toast.success(`${result.data.count} notifications marked as read`)
+        toast.success(t('markedRead', { count: result.data.count }))
         router.refresh()
       } else {
         toast.error(result.error)
       }
     } catch {
-      toast.error('Failed to mark notifications as read')
+      toast.error(t('markReadFailed'))
     } finally {
       setIsMarkingAllRead(false)
     }
@@ -54,13 +57,13 @@ export function NotificationList({ notifications }: NotificationListProps) {
     try {
       const result = await deleteAllReadNotifications()
       if (result.success) {
-        toast.success(`${result.data.count} notifications deleted`)
+        toast.success(t('deletedRead', { count: result.data.count }))
         router.refresh()
       } else {
         toast.error(result.error)
       }
     } catch {
-      toast.error('Failed to delete notifications')
+      toast.error(t('deleteReadFailed'))
     } finally {
       setIsDeletingRead(false)
     }
@@ -84,17 +87,17 @@ export function NotificationList({ notifications }: NotificationListProps) {
             <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Select value={filter} onValueChange={(value) => setFilter(value as NotificationFilter)}>
               <SelectTrigger className="w-full sm:w-[180px]">
-                <SelectValue placeholder="Filter notifications" />
+                <SelectValue placeholder={t('filterPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All ({notifications.length})</SelectItem>
-                <SelectItem value="unread">Unread ({unreadCount})</SelectItem>
-                <SelectItem value="info">Info</SelectItem>
-                <SelectItem value="success">Success</SelectItem>
-                <SelectItem value="warning">Warning</SelectItem>
-                <SelectItem value="error">Error</SelectItem>
-                <SelectItem value="payment">Payment</SelectItem>
-                <SelectItem value="expense">Expense</SelectItem>
+                <SelectItem value="all">{t('filterAll', { count: notifications.length })}</SelectItem>
+                <SelectItem value="unread">{t('filterUnread', { count: unreadCount })}</SelectItem>
+                <SelectItem value="info">{tType('info')}</SelectItem>
+                <SelectItem value="success">{tType('success')}</SelectItem>
+                <SelectItem value="warning">{tType('warning')}</SelectItem>
+                <SelectItem value="error">{tType('error')}</SelectItem>
+                <SelectItem value="payment">{tType('payment')}</SelectItem>
+                <SelectItem value="expense">{tType('expense')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -109,7 +112,7 @@ export function NotificationList({ notifications }: NotificationListProps) {
               disabled={isMarkingAllRead || unreadCount === 0}
             >
               <Check className="mr-2 h-4 w-4" />
-              Mark All Read
+              {t('markAllRead')}
             </Button>
             <Button
               variant="outline"
@@ -118,7 +121,7 @@ export function NotificationList({ notifications }: NotificationListProps) {
               disabled={isDeletingRead || readCount === 0}
             >
               <Trash2 className="mr-2 h-4 w-4" />
-              Delete Read
+              {t('deleteRead')}
             </Button>
           </div>
         </CardContent>
@@ -135,13 +138,13 @@ export function NotificationList({ notifications }: NotificationListProps) {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="text-center space-y-2">
-              <p className="text-lg font-medium">No notifications</p>
+              <p className="text-lg font-medium">{t('emptyTitle')}</p>
               <p className="text-sm text-muted-foreground">
                 {filter === 'unread'
-                  ? "You're all caught up!"
+                  ? t('emptyUnread')
                   : filter === 'all'
-                  ? 'No notifications yet'
-                  : `No ${filter} notifications`}
+                  ? t('emptyAll')
+                  : t('emptyType', { type: tType(filter) })}
               </p>
             </div>
           </CardContent>

@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { ArrowLeft, Archive, Minus, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -41,6 +42,7 @@ interface GoalDetailClientProps {
 
 export function GoalDetailClient({ detail }: GoalDetailClientProps) {
   const t = useTranslations('GoalDetail')
+  const dateLocale = useDateFnsLocale()
   const tg = useTranslations('Goals')
   const tm = useTranslations('GoalContributeDialog')
   const router = useRouter()
@@ -197,7 +199,7 @@ export function GoalDetailClient({ detail }: GoalDetailClientProps) {
               label={t('projected')}
               value={
                 progress.projectedDate
-                  ? format(new Date(progress.projectedDate), 'MMM yyyy')
+                  ? format(new Date(progress.projectedDate), 'MMM yyyy', { locale: dateLocale })
                   : '—'
               }
             />
@@ -235,7 +237,7 @@ export function GoalDetailClient({ detail }: GoalDetailClientProps) {
                         {isWithdrawal ? t('withdrawal') : t('contribution')}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {format(new Date(c.date), 'dd MMM yyyy')}
+                        {format(new Date(c.date), 'dd MMM yyyy', { locale: dateLocale })}
                         {c.reason ? ` · ${c.reason}` : ''}
                       </p>
                     </div>

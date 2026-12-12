@@ -6,10 +6,14 @@ import { getUserProfile, getUserStats } from '@/lib/actions/user-actions'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { User } from 'lucide-react'
+import { getTranslations } from 'next-intl/server'
 
-export const metadata = {
-  title: 'Profile | ExtraTracker',
-  description: 'Manage your profile settings and preferences',
+export async function generateMetadata() {
+  const t = await getTranslations('ProfilePage')
+  return {
+    title: t('metaTitle'),
+    description: t('metaDescription'),
+  }
 }
 
 export const dynamic = 'force-dynamic'
@@ -96,7 +100,8 @@ function ProfileSkeleton() {
   )
 }
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+  const t = await getTranslations('ProfilePage')
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Page Header */}
@@ -105,9 +110,9 @@ export default function ProfilePage() {
           <User className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Profile Settings</h1>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
           <p className="text-muted-foreground">
-            Manage your account information and preferences
+            {t('subtitle')}
           </p>
         </div>
       </div>

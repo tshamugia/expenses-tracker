@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { Loader2, Lock, Eye, EyeOff, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,7 @@ interface PasswordFormProps {
 
 export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
   const router = useRouter()
+  const t = useTranslations('PasswordForm')
   const [isLoading, setIsLoading] = useState(false)
   const [showPasswords, setShowPasswords] = useState({
     current: false,
@@ -52,7 +54,7 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
         toast.error(result.error)
       }
     } catch (error) {
-      toast.error('Failed to set password')
+      toast.error(t('failed'))
       console.error('Password update error:', error)
     } finally {
       setIsLoading(false)
@@ -73,14 +75,14 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Shield className="h-5 w-5" />
-          {hasPassword ? 'Change Password' : 'Set Password'}
+          {hasPassword ? t('changeTitle') : t('setTitle')}
         </CardTitle>
         <CardDescription>
           {hasPassword
-            ? 'Update your password to keep your account secure'
+            ? t('changeDescription')
             : provider === 'google'
-            ? 'Set a password to enable email/password login in addition to Google'
-            : 'Create a strong password for your account'}
+            ? t('setDescriptionGoogle')
+            : t('setDescription')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -91,20 +93,20 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
               <div className="flex items-center justify-between">
                 <Label htmlFor="currentPassword">
                   <Lock className="inline h-4 w-4 mr-2" />
-                  Current Password
+                  {t('currentPassword')}
                 </Label>
                 <a
                   href="/forgot-password"
                   className="text-xs text-muted-foreground hover:text-primary transition-colors underline"
                 >
-                  Forgot password?
+                  {t('forgot')}
                 </a>
               </div>
               <div className="relative">
                 <Input
                   id="currentPassword"
                   type={showPasswords.current ? 'text' : 'password'}
-                  placeholder="Enter your current password"
+                  placeholder={t('currentPlaceholder')}
                   value={formData.currentPassword}
                   onChange={(e) =>
                     setFormData((prev) => ({
@@ -135,13 +137,13 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
           <div className="space-y-2">
             <Label htmlFor="newPassword">
               <Lock className="inline h-4 w-4 mr-2" />
-              New Password
+              {t('newPassword')}
             </Label>
             <div className="relative">
               <Input
                 id="newPassword"
                 type={showPasswords.new ? 'text' : 'password'}
-                placeholder="Enter your new password"
+                placeholder={t('newPlaceholder')}
                 value={formData.newPassword}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -167,7 +169,7 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
             </div>
             {formData.newPassword.length > 0 && formData.newPassword.length < 8 && (
               <p className="text-xs text-destructive">
-                Password must be at least 8 characters
+                {t('tooShort')}
               </p>
             )}
           </div>
@@ -176,13 +178,13 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
           <div className="space-y-2">
             <Label htmlFor="confirmPassword">
               <Lock className="inline h-4 w-4 mr-2" />
-              Confirm Password
+              {t('confirmPassword')}
             </Label>
             <div className="relative">
               <Input
                 id="confirmPassword"
                 type={showPasswords.confirm ? 'text' : 'password'}
-                placeholder="Confirm your new password"
+                placeholder={t('confirmPlaceholder')}
                 value={formData.confirmPassword}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -208,13 +210,13 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
             </div>
             {formData.confirmPassword.length > 0 &&
               formData.newPassword !== formData.confirmPassword && (
-                <p className="text-xs text-destructive">Passwords do not match</p>
+                <p className="text-xs text-destructive">{t('mismatch')}</p>
               )}
           </div>
 
           {/* Password Requirements */}
           <div className="rounded-lg bg-muted p-3">
-            <p className="text-sm font-medium mb-2">Password requirements:</p>
+            <p className="text-sm font-medium mb-2">{t('requirements')}</p>
             <ul className="text-xs text-muted-foreground space-y-1">
               <li className="flex items-center gap-2">
                 <span
@@ -226,7 +228,7 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
                 >
                   •
                 </span>
-                At least 8 characters long
+                {t('reqLength')}
               </li>
               <li className="flex items-center gap-2">
                 <span
@@ -239,7 +241,7 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
                 >
                   •
                 </span>
-                Passwords must match
+                {t('reqMatch')}
               </li>
             </ul>
           </div>
@@ -253,12 +255,12 @@ export function PasswordForm({ hasPassword, provider }: PasswordFormProps) {
             {isLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
+                {t('saving')}
               </>
             ) : (
               <>
                 <Shield className="mr-2 h-4 w-4" />
-                {hasPassword ? 'Change Password' : 'Set Password'}
+                {hasPassword ? t('changeTitle') : t('setTitle')}
               </>
             )}
           </Button>

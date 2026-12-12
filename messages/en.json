@@ -18,6 +18,350 @@
       "settings": "Settings"
     }
   },
+  "Header": {
+    "toggleMenu": "Toggle menu",
+    "appName": "Expense Tracker",
+    "userFallback": "User",
+    "userMenu": "User menu",
+    "profile": "Profile",
+    "settings": "Settings",
+    "signOut": "Sign Out",
+    "toggleTheme": "Toggle theme",
+    "install": "Install"
+  },
+  "NotificationBell": {
+    "label": "Notifications",
+    "labelUnread": "Notifications ({count} unread)"
+  },
+  "Notifications": {
+    "types": {
+      "info": "Info",
+      "success": "Success",
+      "warning": "Warning",
+      "error": "Error",
+      "payment": "Payment",
+      "expense": "Expense"
+    },
+    "page": {
+      "metaTitle": "Notifications | ExtraTracker",
+      "metaDescription": "View and manage your notifications",
+      "title": "Notifications",
+      "subtitle": "Stay updated with your expenses and payments",
+      "total": "Total",
+      "unread": "Unread",
+      "read": "Read"
+    },
+    "list": {
+      "markedRead": "{count, plural, one {# notification} other {# notifications}} marked as read",
+      "markReadFailed": "Failed to mark notifications as read",
+      "deletedRead": "{count, plural, one {# notification} other {# notifications}} deleted",
+      "deleteReadFailed": "Failed to delete notifications",
+      "filterPlaceholder": "Filter notifications",
+      "filterAll": "All ({count})",
+      "filterUnread": "Unread ({count})",
+      "markAllRead": "Mark All Read",
+      "deleteRead": "Delete Read",
+      "emptyTitle": "No notifications",
+      "emptyUnread": "You're all caught up!",
+      "emptyAll": "No notifications yet",
+      "emptyType": "No notifications of type \"{type}\""
+    },
+    "item": {
+      "deleted": "Notification deleted",
+      "deleteFailed": "Failed to delete notification",
+      "readMore": "Read more",
+      "delete": "Delete notification"
+    },
+    "detail": {
+      "back": "Back to Notifications",
+      "message": "Message",
+      "created": "Created",
+      "status": "Status",
+      "read": "Read",
+      "unread": "Unread",
+      "additionalDetails": "Additional Details",
+      "expenseId": "Expense ID",
+      "paymentId": "Payment ID",
+      "amount": "Amount",
+      "dueDate": "Due Date",
+      "daysUntilDue": "Days Until Due",
+      "daysOverdue": "{days, plural, one {# day} other {# days}} overdue",
+      "dueToday": "Due today",
+      "daysLeft": "{days, plural, one {# day} other {# days}}",
+      "overdue": "Overdue",
+      "type": "Type",
+      "newExpense": "New Expense",
+      "viewRelated": "View Related Page"
+    }
+  },
+  "ProfilePage": {
+    "metaTitle": "Profile | ExtraTracker",
+    "metaDescription": "Manage your profile settings and preferences",
+    "title": "Profile Settings",
+    "subtitle": "Manage your account information and preferences"
+  },
+  "ProfileForm": {
+    "updated": "Profile updated successfully",
+    "updateFailed": "Failed to update profile",
+    "avatarDeleted": "Avatar deleted successfully",
+    "avatarDeleteFailed": "Failed to delete avatar",
+    "title": "Profile Information",
+    "description": "Update your profile details and avatar",
+    "name": "Name",
+    "namePlaceholder": "Enter your name",
+    "email": "Email",
+    "emailHint": "Used for login and notifications",
+    "accountType": "Account type:",
+    "saving": "Saving...",
+    "save": "Save Changes"
+  },
+  "ProfileStats": {
+    "totalExpenses": "Total Expenses",
+    "totalExpensesHint": "Tracked expenses",
+    "totalAmount": "Total Amount",
+    "totalAmountHint": "Total value of expenses",
+    "cards": "Credit Cards",
+    "cardsHint": "Registered payment cards"
+  },
+  "ChangeEmailForm": {
+    "codeSent": "We sent a code to {email}",
+    "requestFailed": "Failed to start the email change",
+    "updated": "Email updated",
+    "confirmFailed": "Failed to change email",
+    "change": "Change email",
+    "newEmail": "New email",
+    "currentPassword": "Current password",
+    "hint": "We'll send a code to the new address. Your email changes only after you enter it.",
+    "codeLabel": "Code sent to {email}",
+    "sendCode": "Send code",
+    "confirm": "Confirm",
+    "cancel": "Cancel"
+  },
+  "PasswordForm": {
+    "failed": "Failed to set password",
+    "changeTitle": "Change Password",
+    "setTitle": "Set Password",
+    "changeDescription": "Update your password to keep your account secure",
+    "setDescriptionGoogle": "Set a password to enable email/password login in addition to Google",
+    "setDescription": "Create a strong password for your account",
+    "currentPassword": "Current Password",
+    "forgot": "Forgot password?",
+    "currentPlaceholder": "Enter your current password",
+    "newPassword": "New Password",
+    "newPlaceholder": "Enter your new password",
+    "tooShort": "Password must be at least 8 characters",
+    "confirmPassword": "Confirm Password",
+    "confirmPlaceholder": "Confirm your new password",
+    "mismatch": "Passwords do not match",
+    "requirements": "Password requirements:",
+    "reqLength": "At least 8 characters long",
+    "reqMatch": "Passwords must match",
+    "saving": "Saving..."
+  },
+  "Payments": {
+    "added": "Payment card added successfully",
+    "addFailed": "Failed to add payment card",
+    "unexpectedError": "An unexpected error occurred",
+    "updated": "Payment card updated successfully",
+    "updateFailed": "Failed to update payment card",
+    "deleteConfirm": "Are you sure you want to delete the card ending in {lastFour}?",
+    "deleted": "Payment card deleted successfully",
+    "deleteFailed": "Failed to delete payment card",
+    "title": "Payment Cards",
+    "subtitle": "Manage your credit and debit cards for expense tracking",
+    "addCard": "Add Card",
+    "totalCards": "Total Cards",
+    "linkedExpenses": "Linked Expenses",
+    "mostUsed": "Most Used",
+    "expenseCount": "{count, plural, one {# expense} other {# expenses}}",
+    "emptyTitle": "No Payment Cards Yet",
+    "emptyDescription": "Add your first payment card to start tracking which cards are used for your expenses and subscriptions.",
+    "cardholder": "Cardholder",
+    "expires": "Expires",
+    "editCard": "Edit card",
+    "deleteCard": "Delete card"
+  },
+  "PaymentCardForm": {
+    "errors": {
+      "nameRequired": "Cardholder name is required",
+      "nameLength": "Name must be 2-50 characters",
+      "invalidNumber": "Invalid card number",
+      "lastFourRequired": "Last 4 digits required",
+      "expired": "Card is expired"
+    },
+    "editTitle": "Edit Card",
+    "addTitle": "Add Card",
+    "cardNumber": "Card Number",
+    "brandDetected": "{brand} detected",
+    "lastFourPlaceholder": "Last 4 digits",
+    "cardholderName": "Cardholder Name",
+    "cardholderPlaceholder": "John Doe",
+    "expiryDate": "Expiry Date",
+    "monthPlaceholder": "MM",
+    "yearPlaceholder": "YYYY",
+    "nickname": "Nickname",
+    "optional": "(Optional)",
+    "nicknamePlaceholder": "e.g., Personal Card, Work Card",
+    "color": "Card Color",
+    "colors": {
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink",
+      "red": "Red",
+      "orange": "Orange",
+      "green": "Green",
+      "teal": "Teal",
+      "slate": "Slate",
+      "black": "Black"
+    },
+    "cancel": "Cancel",
+    "saving": "Saving...",
+    "update": "Update Card"
+  },
+  "AuthPages": {
+    "backToHome": "Back to Home",
+    "backToLogin": "Back to Login",
+    "heroTitle": "Track Your Expenses",
+    "heroHighlight": "Stay in Control",
+    "heroDescription": "Join thousands of users who are managing their finances smarter with automated expense tracking and payment reminders.",
+    "featureTracking": "Smart Tracking",
+    "featureReminders": "Auto Reminders",
+    "footer": "Protected by industry-standard encryption • Made with ❤️ for better financial management"
+  },
+  "PasswordRules": {
+    "length": "At least 8 characters",
+    "uppercase": "Contains uppercase letter",
+    "lowercase": "Contains lowercase letter",
+    "number": "Contains number",
+    "match": "Passwords match",
+    "mismatch": "Passwords do not match",
+    "tooShort": "Password must be at least 8 characters long",
+    "secure": "Your password is encrypted and secure"
+  },
+  "LoginForm": {
+    "googleFailed": "Failed to sign in with Google",
+    "passwordsMismatch": "Passwords do not match",
+    "passwordsMatch": "Passwords match",
+    "accountCreated": "Account created!",
+    "accountCreatedDescription": "Check your email for a 6-digit verification code.",
+    "signedIn": "Signed in successfully!",
+    "notVerifiedDescription": "We'll take you to the verification page.",
+    "genericError": "Something went wrong. Please try again.",
+    "signUpTitle": "Create Account",
+    "signInTitle": "Welcome Back",
+    "signUpDescription": "Sign up to start tracking your expenses",
+    "signInDescription": "Sign in to continue tracking your expenses",
+    "name": "Name",
+    "namePlaceholder": "Enter your name",
+    "email": "Email",
+    "emailPlaceholder": "Enter your email",
+    "password": "Password",
+    "forgotPassword": "Forgot password?",
+    "passwordPlaceholder": "Enter your password",
+    "confirmPassword": "Confirm Password",
+    "confirmPasswordPlaceholder": "Confirm your password",
+    "signUpSubmit": "Create Account",
+    "signInSubmit": "Sign In",
+    "orContinueWith": "Or continue with",
+    "signingIn": "Signing in...",
+    "continueWithGoogle": "Continue with Google",
+    "haveAccount": "Already have an account?",
+    "switchToSignIn": "Sign in",
+    "noAccount": "Don't have an account?",
+    "switchToSignUp": "Sign up",
+    "terms": "By signing in, you agree to our <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>",
+    "secure": "Your data is encrypted and secure"
+  },
+  "VerifyEmailForm": {
+    "verified": "Email verified!",
+    "verifiedDescription": "You can now sign in with your account.",
+    "genericError": "Something went wrong. Please try again.",
+    "emailRequired": "Enter your email address first",
+    "codeSent": "Code sent!",
+    "title": "Verify Your Email",
+    "descriptionWithEmail": "Enter the 6-digit code sent to {email}",
+    "description": "Enter your email and the 6-digit code we sent you",
+    "email": "Email Address",
+    "emailPlaceholder": "Enter your email",
+    "code": "Verification Code",
+    "codeHint": "Check your email for the 6-digit code",
+    "submit": "Verify Email",
+    "noCode": "Didn't get the code?",
+    "sending": "Sending...",
+    "resend": "Resend code",
+    "wrongAccount": "Wrong account?",
+    "backToSignIn": "Back to sign in"
+  },
+  "ForgotPasswordForm": {
+    "codeSent": "Reset code sent!",
+    "genericError": "Something went wrong. Please try again.",
+    "title": "Forgot Password?",
+    "description": "No worries! We'll send you a reset code to your email.",
+    "email": "Email Address",
+    "emailPlaceholder": "Enter your email",
+    "submit": "Send Reset Code",
+    "nextTitle": "What happens next?",
+    "nextStep1": "We'll send a 6-digit code to your email",
+    "nextStep2": "The code expires in 15 minutes",
+    "nextStep3": "Use it to set a new password",
+    "remember": "Remember your password?",
+    "signIn": "Sign in",
+    "secure": "Secure password reset process"
+  },
+  "ResetPasswordForm": {
+    "codeVerified": "Code verified!",
+    "genericError": "Something went wrong. Please try again.",
+    "resetDone": "Password reset successfully!",
+    "resetDoneDescription": "You can now sign in with your new password.",
+    "codeTitle": "Enter Reset Code",
+    "passwordTitle": "Set New Password",
+    "codeDescription": "Enter the 6-digit code sent to {email}",
+    "passwordDescription": "Choose a strong password for your account",
+    "email": "Email Address",
+    "code": "Reset Code",
+    "codeHint": "Check your email for the 6-digit code",
+    "verifyCode": "Verify Code",
+    "newPassword": "New Password",
+    "newPasswordPlaceholder": "Enter new password",
+    "confirmPassword": "Confirm New Password",
+    "confirmPasswordPlaceholder": "Confirm new password",
+    "submit": "Reset Password"
+  },
+  "SetPasswordForm": {
+    "done": "Password set successfully!",
+    "genericError": "Something went wrong. Please try again.",
+    "title": "Set Your Password",
+    "description": "Create a password to enable email/password login",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "confirmPassword": "Confirm Password",
+    "confirmPasswordPlaceholder": "Confirm your password",
+    "submit": "Set Password",
+    "skip": "Skip for now",
+    "info": "Setting a password allows you to sign in with your email and password, in addition to Google authentication.",
+    "whyTitle": "Why set a password?"
+  },
+  "CodeEmail": {
+    "greeting": "Hi {name},",
+    "greetingNoName": "Hi there,",
+    "expires": "This code will expire in <strong>15 minutes</strong>.",
+    "rights": "© {year} ExtraTracker. All rights reserved.",
+    "automated": "This is an automated message, please do not reply."
+  },
+  "PasswordResetEmail": {
+    "subject": "Reset Your Password - ExtraTracker",
+    "heading": "Reset Your Password",
+    "intro": "We received a request to reset your password for your ExtraTracker account. Use the code below to reset your password:",
+    "ignore": "If you didn't request this password reset, you can safely ignore this email. Your password will remain unchanged."
+  },
+  "VerificationEmail": {
+    "subject": "Verify Your Email - ExtraTracker",
+    "heading": "Verify Your Email",
+    "introSignup": "Welcome to ExtraTracker! Please confirm your email address using the code below to activate your account:",
+    "introEmailChange": "You asked to use this address for your ExtraTracker account. Enter the code below to confirm the change:",
+    "ignoreSignup": "If you didn't create an ExtraTracker account, you can safely ignore this email.",
+    "ignoreEmailChange": "If you didn't ask for this, you can safely ignore this email; nothing will change."
+  },
   "LanguageSettings": {
     "title": "Language",
     "description": "Choose the language of the application",
@@ -664,5 +1008,102 @@
   "MilestoneEmail": {
     "greeting": "Hi {name},",
     "greetingNoName": "Hi there,"
+  },
+  "Landing": {
+    "nav": {
+      "login": "Login",
+      "register": "Register"
+    },
+    "hero": {
+      "badge": "Welcome to Expense Tracker",
+      "titleStart": "Take Control of Your",
+      "titleHighlight": "Finances",
+      "subtitle": "Track your expenses, set budgets, and gain insights into your spending habits. Smart financial management made simple.",
+      "primaryCta": "Start Tracking Now",
+      "secondaryCta": "Learn More"
+    },
+    "features": {
+      "title": "Why Choose ExTracker?",
+      "subtitle": "Take control of your finances with powerful features designed to make expense management simple and stress-free.",
+      "scheduling": {
+        "title": "Smart Scheduling",
+        "description": "Set recurring expenses and automatic payment reminders."
+      },
+      "alerts": {
+        "title": "Payment Alerts",
+        "description": "Get notified before payments are due so you never miss one."
+      },
+      "tracking": {
+        "title": "Expense Tracking",
+        "description": "Track all your expenses in one place with detailed insights."
+      },
+      "management": {
+        "title": "Easy Management",
+        "description": "Manage payments with a beautiful, intuitive interface."
+      }
+    },
+    "pricing": {
+      "title": "Simple, Transparent Pricing",
+      "subtitle": "Choose the perfect plan for your needs. No hidden fees.",
+      "mostPopular": "Most Popular",
+      "cta": "Get Started",
+      "perMonth": "/month",
+      "starter": {
+        "name": "Starter",
+        "price": "Free",
+        "description": "Perfect for getting started",
+        "features": {
+          "f1": "Up to 10 expenses",
+          "f2": "Basic analytics",
+          "f3": "Manual payment tracking",
+          "f4": "Email support"
+        }
+      },
+      "pro": {
+        "name": "Pro",
+        "price": "$4.99",
+        "description": "Best for regular users",
+        "features": {
+          "f1": "Unlimited expenses",
+          "f2": "Advanced analytics",
+          "f3": "Recurring payments",
+          "f4": "Payment reminders",
+          "f5": "Category tracking",
+          "f6": "Priority support"
+        }
+      },
+      "business": {
+        "name": "Business",
+        "price": "$9.99",
+        "description": "For teams and businesses",
+        "features": {
+          "f1": "Everything in Pro",
+          "f2": "Multi-user collaboration",
+          "f3": "Custom reports",
+          "f4": "API access",
+          "f5": "Dedicated support",
+          "f6": "Advanced security"
+        }
+      }
+    },
+    "cta": {
+      "title": "Ready to Take Control of Your Finances?",
+      "subtitle": "Start using ExTracker today and never worry about missed payments again.",
+      "primary": "Get Started Free",
+      "secondary": "Learn More",
+      "note": "No credit card required"
+    },
+    "footer": {
+      "tagline": "Manage your expenses smartly with intelligent payment reminders.",
+      "product": "Product",
+      "account": "Account",
+      "features": "Features",
+      "pricing": "Pricing",
+      "signIn": "Sign in",
+      "createAccount": "Create account",
+      "forgotPassword": "Forgot password",
+      "rights": "© {year} ExTracker. All rights reserved.",
+      "madeWith": "Made with <heart></heart> by the ExTracker team"
+    }
   }
 }

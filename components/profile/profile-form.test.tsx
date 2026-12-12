@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import en from '@/messages/en.json'
+import ka from '@/messages/ka.json'
 
 const { mockUpdateSession, mockRefresh, mockUpdateProfile, mockDeleteAvatar } = vi.hoisted(() => ({
   mockUpdateSession: vi.fn(),
@@ -29,6 +32,14 @@ vi.mock('./avatar-upload', () => ({
 
 import { ProfileForm } from './profile-form'
 
+function renderIn(locale: 'en' | 'ka', ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={locale === 'ka' ? ka : en}>
+      {ui}
+    </NextIntlClientProvider>
+  )
+}
+
 const user = {
   id: 'user-1',
   email: 'me@example.com',
@@ -48,7 +59,7 @@ beforeEach(() => {
 
 describe('ProfileForm — header refresh', () => {
   it('refetches the client session (header) after saving the profile', async () => {
-    render(<ProfileForm user={user} />)
+    renderIn('en', <ProfileForm user={user} />)
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New Name' } })
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
@@ -59,7 +70,7 @@ describe('ProfileForm — header refresh', () => {
   })
 
   it('refetches the client session after deleting the avatar', async () => {
-    render(<ProfileForm user={user} />)
+    renderIn('en', <ProfileForm user={user} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'delete avatar' }))
 
@@ -69,12 +80,23 @@ describe('ProfileForm — header refresh', () => {
 
   it('does not refetch the session when saving fails', async () => {
     mockUpdateProfile.mockResolvedValue({ success: false, error: 'Failed to update profile' })
-    render(<ProfileForm user={user} />)
+    renderIn('en', <ProfileForm user={user} />)
 
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
 
     await waitFor(() => expect(mockUpdateProfile).toHaveBeenCalled())
     expect(mockUpdateSession).not.toHaveBeenCalled()
     expect(mockRefresh).not.toHaveBeenCalled()
+  })
+})
+
+describe('ProfileForm — language', () => {
+  it('renders the form in Georgian in ka', () => {
+    renderIn('ka', <ProfileForm user={user} />)
+
+    expect(screen.getByText('პროფილის ინფორმაცია')).toBeInTheDocument()
+    expect(screen.getByLabelText('სახელი')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /ცვლილებების შენახვა/ })).toBeInTheDocument()
+    expect(screen.queryByText('Profile Information')).not.toBeInTheDocument()
   })
 })
