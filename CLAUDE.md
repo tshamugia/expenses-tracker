@@ -33,7 +33,7 @@ npm run seed:notifications # Seed notification data for testing
 
 All database commands automatically use `.env.local` via `dotenv-cli`.
 
-**DEPRECATED**: `npm run prisma:push` (`prisma db push`) must NOT be used for schema changes — it bypasses migration history and can apply destructive diffs silently. Schema changes go through the migration flow (see "Schema Change & PR Workflow" below).
+**REMOVED**: the `prisma:push` script is gone; `prisma db push` must NOT be used for schema changes — it bypasses migration history and can apply destructive diffs silently. Schema changes go through the migration flow (see "Schema Change & PR Workflow" below).
 
 ### Schema Change & PR Workflow (Phase 0)
 
@@ -190,7 +190,7 @@ User Interaction → Client Component → Server Action → Prisma/Service → P
 - **Payment**: Individual payment instances linked to expenses (dueDate, amount, paid, paidAt, snoozedUntil)
 - **Category**: User-defined expense categories (categoryName, color)
 - **PaymentCard**: Credit/debit card information (cardholderName, lastFourDigits, expiryMonth, expiryYear, cardBrand, nickname, color)
-- **NotificationPreference**: User notification settings (emailEnabled, smsEnabled, pushEnabled, notifyBeforeDays, theme, defaultCurrency, subscriptionPlan, subscriptionStatus)
+- **NotificationPreference**: User notification settings (emailEnabled, pushEnabled, notifyBeforeDays, theme, defaultCurrency, subscriptionPlan, subscriptionStatus)
 - **Notification**: In-app notifications (title, message, type, isRead, actionUrl, metadata)
 
 ### Important Relations
@@ -384,7 +384,7 @@ NEXT_PUBLIC_VAPID_PUBLIC_KEY=your-vapid-public-key  # Same as VAPID_PUBLIC_KEY, 
 MCP_TOKEN_PEPPER=your-mcp-token-pepper           # Generate with: openssl rand -base64 32
 ```
 
-If VAPID keys are not set, web push is a no-op (in-app + email notifications still work). The `PushSubscription` table is created via `npm run db:add-push` (kept separate from `prisma db push` to avoid dropping the out-of-schema `RefreshToken` table on the live DB).
+If VAPID keys are not set, web push is a no-op (in-app + email notifications still work). The `PushSubscription` table comes from the migrations in `prisma/migrations/`.
 
 See `.env.example` for the full template.
 
