@@ -53,6 +53,7 @@ function transformExpense(expense: SerializedExpenseWithRelations): ExpenseListI
     icon: expense.icon ?? null,
     isRecurring: expense.isRecurring,
     recurrenceRule: expense.recurrenceRule ?? null,
+    description: expense.description ?? null,
     nextDueDate: nextDueDate || null,
     isPaid,
     isOverdue,
@@ -126,6 +127,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
         icon: data.icon ?? null,
         isRecurring,
         recurrenceRule: recurrenceRule ?? null,
+        description: data.notes || null,
         nextDueDate: new Date(data.date),
         isPaid: false,
         isOverdue: false,
@@ -195,6 +197,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
         icon: data.icon ?? null,
         isRecurring,
         recurrenceRule: recurrenceRule ?? null,
+        description: data.notes || null,
         nextDueDate: new Date(data.date),
       })
 

@@ -35,6 +35,7 @@ import type {
   SimulatePrepaymentInput,
   UpdateDebtInput,
 } from '@/types/debt-types'
+import type { EntrySource } from '@/types/transaction-types'
 
 export const MAX_TERM_MONTHS = 1200
 
@@ -242,12 +243,14 @@ export async function getDebtDetailForUser(
  * Record an installment: mark the schedule row paid and mirror it into the
  * ledger as an EXPENSE — atomically. Closing the final row flips the debt to
  * PAID_OFF and fires the milestone notification.
+ * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
  */
 export async function recordDebtPaymentForUser(
   userId: string,
   scheduleItemId: string,
   input: RecordDebtPaymentInput = {},
-  now: Date = new Date()
+  now: Date = new Date(),
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<{ paidOff: boolean; debtId: string }>> {
   const item = await prisma.debtScheduleItem.findFirst({
     where: { id: scheduleItemId, debt: { userId } },
@@ -269,7 +272,7 @@ export async function recordDebtPaymentForUser(
         currency: item.debt.currency,
         date: paidAt,
         description: item.debt.name,
-        entrySource: 'MANUAL',
+        entrySource,
       },
     })
 
@@ -384,12 +387,14 @@ export async function simulatePrepaymentForUser(
 /**
  * Apply a prepayment: regenerate the unpaid schedule tail from the simulation
  * (paid rows untouched). A lump sum also books an EXPENSE in the ledger.
+ * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
  */
 export async function applyPrepaymentForUser(
   userId: string,
   debtId: string,
   input: SimulatePrepaymentInput,
-  now: Date = new Date()
+  now: Date = new Date(),
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<PrepaymentSimulation>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return fail('Amount must be greater than zero')
@@ -434,7 +439,7 @@ export async function applyPrepaymentForUser(
           currency: debt.currency,
           date: now,
           description: `${debt.name} — prepayment`,
-          entrySource: 'MANUAL',
+          entrySource,
         },
       })
     }
