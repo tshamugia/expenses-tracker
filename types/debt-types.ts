@@ -120,4 +120,6 @@ export interface PrepaymentSimulation {
   newEndDate: Date
   currentEndDate: Date | null
   currency: string
+  /** Set by apply: a lump sum ≥ the remaining principal closed the debt. */
+  paidOff?: boolean
 }

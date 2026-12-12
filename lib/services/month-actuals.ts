@@ -81,7 +81,8 @@ export interface MonthActuals {
  * Aggregate every real money movement in [monthStart, monthEnd] from the ledger
  * and the debt/goal sub-ledgers, in the user's default currency. Discretionary
  * spend (what draws down Safe to spend) excludes fixed bills, recurring-expense
- * payments, debt payments and savings contributions.
+ * payments, debt payments (installments and early repayments) and savings
+ * contributions.
  */
 export async function gatherMonthActuals(
   userId: string,
@@ -107,7 +108,14 @@ export async function gatherMonthActuals(
     await Promise.all([
       prisma.transaction.findMany({
         where: { userId, type: 'EXPENSE', date: { gte: monthStart, lte: monthEnd } },
-        select: { id: true, amount: true, currency: true, categoryId: true, expenseId: true },
+        select: {
+          id: true,
+          amount: true,
+          currency: true,
+          categoryId: true,
+          expenseId: true,
+          prepaidDebtId: true,
+        },
       }),
       // Fetched row by row (not `aggregate`'s `_sum`) so each income can be
       // converted to the default currency before summing — $2,000 + 500₾ must
@@ -149,9 +157,23 @@ export async function gatherMonthActuals(
 
   const spendByCategory = new Map<string, number>()
   const spendByExpense = new Map<string, number>()
+  const debtPaidByDebt = new Map<string, number>()
+  const debtPrincipalByDebt = new Map<string, number>()
+  let debtPrincipalPaidTotal = 0
   let discretionarySpent = 0
   for (const tx of expenseTxs) {
     const amount = toDefault(Number(tx.amount), tx.currency)
+    if (tx.prepaidDebtId && !excludedTxIds.has(tx.id)) {
+      // Early (lump-sum) repayment: all of it is principal repaid on that debt,
+      // never discretionary spending.
+      excludedTxIds.add(tx.id)
+      debtPaidByDebt.set(tx.prepaidDebtId, (debtPaidByDebt.get(tx.prepaidDebtId) ?? 0) + amount)
+      debtPrincipalByDebt.set(
+        tx.prepaidDebtId,
+        (debtPrincipalByDebt.get(tx.prepaidDebtId) ?? 0) + amount
+      )
+      debtPrincipalPaidTotal += amount
+    }
     if (tx.categoryId) {
       spendByCategory.set(tx.categoryId, (spendByCategory.get(tx.categoryId) ?? 0) + amount)
     }
@@ -166,9 +188,6 @@ export async function gatherMonthActuals(
     }
   }
 
-  const debtPaidByDebt = new Map<string, number>()
-  const debtPrincipalByDebt = new Map<string, number>()
-  let debtPrincipalPaidTotal = 0
   for (const it of debtItems) {
     const paid = toDefault(Number(it.paidAmount ?? it.payment), it.debt.currency)
     const principal = toDefault(Number(it.principalPart), it.debt.currency)

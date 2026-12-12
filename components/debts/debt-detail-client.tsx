@@ -70,7 +70,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
     startTransition(async () => {
       const result = await applyPrepayment(debt.id, input)
       if (result.success) {
-        toast.success(t('paymentRecorded'))
+        toast.success(result.data?.paidOff ? t('debtClosed') : t('paymentRecorded'))
         setSimulatorOpen(false)
         router.refresh()
       } else {

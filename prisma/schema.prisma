@@ -173,6 +173,7 @@ model Transaction {
   categoryId     String?         @db.Uuid // for EXPENSE
   incomeSourceId String?         @db.Uuid // for INCOME
   expenseId      String?         @db.Uuid // link to fixed Expense when created via markPaid
+  prepaidDebtId  String?         @db.Uuid // loose link: an early (lump-sum) repayment of this Debt booked outside the schedule; installments link via DebtScheduleItem.transactionId instead
   description    String?
   entrySource    EntrySource     @default(MANUAL)
   externalId     String?         // bank transaction ID — Phase 6 dedup; null for now
