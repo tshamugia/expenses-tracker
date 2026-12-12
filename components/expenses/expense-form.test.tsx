@@ -35,6 +35,19 @@ const EXPENSE: ExpenseListItem = {
   description: 'Monthly membership, cancel in March',
 }
 
+// The expense's category must exist in the user's list: the select drops a
+// value that has no matching option, which would fail form validation.
+const HEALTH = {
+  id: 'cat-1',
+  userId: 'user-1',
+  categoryName: 'Health',
+  color: '#3b82f6',
+  kind: 'VARIABLE',
+  monthlyLimit: null,
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+}
+
 const onSubmit = vi.fn()
 const onClose = vi.fn()
 
@@ -63,7 +76,7 @@ function renderForm(initialData: ExpenseListItem | null) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(getUserCategories).mockResolvedValue([])
+  vi.mocked(getUserCategories).mockResolvedValue([HEALTH])
   vi.mocked(getUserPaymentCards).mockResolvedValue([])
   onSubmit.mockResolvedValue(undefined)
 })
