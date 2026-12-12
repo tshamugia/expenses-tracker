@@ -24,6 +24,8 @@ export interface StableSourceForAccrual {
   currency: string
   expectedDay: number | null
   createdAt: Date
+  /** Start of the month the source last started accruing in; null for older rows. */
+  accrueFrom?: Date | null
 }
 
 export interface DueAccrual {
@@ -56,7 +58,13 @@ export function accrualDateFor(
 /**
  * Pure engine: which accruals are due right now.
  * A month is due when its accrual date has arrived, is not before the source
- * was created, and no transaction with that accrual key exists yet.
+ * started accruing, and no transaction with that accrual key exists yet.
+ *
+ * "Started accruing" is `accrueFrom` — the start of the month the source was
+ * created, resumed or made STABLE in — so the whole of that month counts (a
+ * salary paid on the 10th is booked for a source added on the 12th) and the
+ * months it was paused or VARIABLE are never back-filled. Older rows without
+ * `accrueFrom` keep the creation day as the floor.
  */
 export function computeDueAccruals(params: {
   sources: StableSourceForAccrual[]
@@ -70,7 +78,7 @@ export function computeDueAccruals(params: {
     if (!Number.isFinite(source.expectedAmount) || source.expectedAmount <= 0) {
       continue
     }
-    const createdFloor = startOfDay(source.createdAt)
+    const floor = source.accrueFrom ?? startOfDay(source.createdAt)
 
     for (let offset = MAX_ACCRUAL_MONTHS_BACK; offset >= 0; offset--) {
       const monthStart = new Date(now.getFullYear(), now.getMonth() - offset, 1)
@@ -79,7 +87,7 @@ export function computeDueAccruals(params: {
         monthStart.getMonth(),
         source.expectedDay
       )
-      if (date < createdFloor || date > now) continue
+      if (date < floor || date > now) continue
 
       const externalId = accrualKey(source.id, monthStart.getFullYear(), monthStart.getMonth())
       if (existingKeys.has(externalId)) continue
@@ -113,6 +121,7 @@ export async function accrueStableIncomeForUser(
       currency: true,
       expectedDay: true,
       createdAt: true,
+      accrueFrom: true,
     },
   })
   if (sources.length === 0) return 0
@@ -140,6 +149,7 @@ export async function accrueStableIncomeForUser(
       currency: s.currency,
       expectedDay: s.expectedDay,
       createdAt: s.createdAt,
+      accrueFrom: s.accrueFrom,
     })),
     existingKeys,
     now,

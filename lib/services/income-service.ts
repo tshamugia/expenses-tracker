@@ -77,10 +77,30 @@ export function validateIncomeSourceInput(input: {
   return null
 }
 
-/** Create an income source. STABLE sources require an expected amount. */
+/** Whether a source is credited automatically each month (income-accrual). */
+function isAccruing(source: {
+  type: 'STABLE' | 'VARIABLE'
+  isActive: boolean
+  expectedAmount: unknown
+}): boolean {
+  return (
+    source.type === 'STABLE' &&
+    source.isActive &&
+    source.expectedAmount !== null &&
+    source.expectedAmount !== undefined &&
+    Number(source.expectedAmount) > 0
+  )
+}
+
+/**
+ * Create an income source. STABLE sources require an expected amount. Accrual
+ * starts with the current month, so a salary whose day already passed this
+ * month is still booked.
+ */
 export async function createIncomeSourceForUser(
   userId: string,
-  input: CreateIncomeSourceInput
+  input: CreateIncomeSourceInput,
+  now: Date = new Date()
 ): Promise<Outcome<SerializedIncomeSource>> {
   const validationError = validateIncomeSourceInput(input)
   if (validationError) return fail(validationError)
@@ -96,6 +116,7 @@ export async function createIncomeSourceForUser(
       expectedAmount: input.expectedAmount ?? null,
       currency: input.currency || 'GEL',
       expectedDay: input.expectedDay ?? null,
+      accrueFrom: startOfMonth(now),
     },
   })
 
@@ -106,11 +127,17 @@ export async function createIncomeSourceForUser(
   return ok(serializeIncomeSource(source))
 }
 
-/** Update an income source (name, type, expected amount/day, active flag). */
+/**
+ * Update an income source (name, type, expected amount/day, active flag).
+ * When the update makes the source start accruing again (resumed, switched to
+ * STABLE, or given an expected amount), accrual restarts from the current
+ * month — the paused/variable months are not back-filled.
+ */
 export async function updateIncomeSourceForUser(
   userId: string,
   id: string,
-  input: UpdateIncomeSourceInput
+  input: UpdateIncomeSourceInput,
+  now: Date = new Date()
 ): Promise<Outcome<SerializedIncomeSource>> {
   // SECURITY: verify ownership
   const existing = await prisma.incomeSource.findFirst({ where: { id, userId } })
@@ -127,6 +154,14 @@ export async function updateIncomeSourceForUser(
     return fail('Stable sources require an expected amount')
   }
 
+  const startsAccruing =
+    !isAccruing(existing) &&
+    isAccruing({
+      type: nextType,
+      isActive: input.isActive ?? existing.isActive,
+      expectedAmount: nextExpected,
+    })
+
   const source = await prisma.incomeSource.update({
     where: { id },
     data: {
@@ -136,6 +171,7 @@ export async function updateIncomeSourceForUser(
       currency: input.currency,
       expectedDay: input.expectedDay,
       isActive: input.isActive,
+      ...(startsAccruing ? { accrueFrom: startOfMonth(now) } : {}),
     },
   })
 

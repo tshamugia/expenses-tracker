@@ -152,6 +152,53 @@ describe('computeDueAccruals', () => {
     expect(due[due.length - 1].externalId).toBe('auto:src-1:2026-08')
   })
 
+  // Issue #28 — accrueFrom: the start of the month the source started accruing
+  it('books this month for a source added after its pay day (accrueFrom = month start)', () => {
+    const due = computeDueAccruals({
+      sources: [
+        makeSource({
+          createdAt: new Date(2026, 7, 12, 9, 0), // added on the 12th
+          accrueFrom: new Date(2026, 7, 1),
+          expectedDay: 10, // paid on the 10th
+        }),
+      ],
+      existingKeys: new Set(),
+      now: NOW,
+    })
+
+    expect(due.map((d) => d.externalId)).toEqual(['auto:src-1:2026-08'])
+    expect(due[0].date).toEqual(new Date(2026, 7, 10))
+  })
+
+  it('does not back-fill the months a resumed source was paused', () => {
+    const due = computeDueAccruals({
+      sources: [
+        makeSource({
+          createdAt: new Date(2025, 0, 1), // old source…
+          accrueFrom: new Date(2026, 7, 1), // …resumed in August
+        }),
+      ],
+      existingKeys: new Set(['auto:src-1:2025-12']), // last accrual before the pause
+      now: NOW,
+    })
+
+    expect(due.map((d) => d.externalId)).toEqual(['auto:src-1:2026-08'])
+  })
+
+  it('still accrues only from accrueFrom on, not the whole back-fill window', () => {
+    const due = computeDueAccruals({
+      sources: [makeSource({ createdAt: new Date(2020, 0, 1), accrueFrom: new Date(2026, 5, 1) })],
+      existingKeys: new Set(),
+      now: NOW,
+    })
+
+    expect(due.map((d) => d.externalId)).toEqual([
+      'auto:src-1:2026-06',
+      'auto:src-1:2026-07',
+      'auto:src-1:2026-08',
+    ])
+  })
+
   it('ignores sources with a non-positive expected amount', () => {
     const due = computeDueAccruals({
       sources: [makeSource({ expectedAmount: 0 }), makeSource({ id: 'src-2', expectedAmount: NaN })],
