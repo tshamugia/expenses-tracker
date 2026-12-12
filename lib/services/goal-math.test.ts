@@ -6,6 +6,7 @@ import {
   goalRequiredThisMonth,
   projectedCompletionDate,
   requiredMonthlyContribution,
+  reserveDefaultMonthlyPace,
   type GoalMathInput,
 } from './goal-math'
 
@@ -208,5 +209,19 @@ describe('calcMandatoryMonthlyExpense', () => {
   it('floors negative inputs at 0', () => {
     expect(calcMandatoryMonthlyExpense(-100, 900)).toBe(900)
     expect(calcMandatoryMonthlyExpense(0, 0)).toBe(0)
+  })
+})
+
+describe('reserveDefaultMonthlyPace', () => {
+  it('fills the 1-month reserve in 3 months', () => {
+    expect(reserveDefaultMonthlyPace(3000, 1)).toBe(1000)
+  })
+
+  it('fills the 3-month reserve in 12 months', () => {
+    expect(reserveDefaultMonthlyPace(9000, 3)).toBe(750)
+  })
+
+  it('is 0 for a zero target (no mandatory expenses yet)', () => {
+    expect(reserveDefaultMonthlyPace(0, 1)).toBe(0)
   })
 })
