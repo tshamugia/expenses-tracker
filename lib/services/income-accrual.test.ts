@@ -4,6 +4,7 @@ const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
     incomeSource: { findMany: vi.fn() },
     transaction: { findMany: vi.fn(), createMany: vi.fn() },
+    incomeAccrualSkip: { findMany: vi.fn() },
   },
 }))
 
@@ -166,6 +167,7 @@ describe('accrueStableIncomeForUser', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockPrisma.transaction.findMany.mockResolvedValue([])
+    mockPrisma.incomeAccrualSkip.findMany.mockResolvedValue([])
     mockPrisma.transaction.createMany.mockResolvedValue({ count: 1 })
   })
 
@@ -215,6 +217,23 @@ describe('accrueStableIncomeForUser', () => {
     const created = await accrueStableIncomeForUser('user-1', NOW)
 
     expect(created).toBe(0)
+    expect(mockPrisma.transaction.createMany).not.toHaveBeenCalled()
+  })
+
+  it('does not re-book a month whose accrual the user deleted', async () => {
+    mockPrisma.incomeSource.findMany.mockResolvedValue([
+      makeSource({ createdAt: new Date(2026, 6, 1) }),
+    ])
+    mockPrisma.transaction.findMany.mockResolvedValue([{ externalId: 'auto:src-1:2026-08' }])
+    mockPrisma.incomeAccrualSkip.findMany.mockResolvedValue([{ externalId: 'auto:src-1:2026-07' }])
+
+    const created = await accrueStableIncomeForUser('user-1', NOW)
+
+    expect(created).toBe(0)
+    expect(mockPrisma.incomeAccrualSkip.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
+      select: { externalId: true },
+    })
     expect(mockPrisma.transaction.createMany).not.toHaveBeenCalled()
   })
 })

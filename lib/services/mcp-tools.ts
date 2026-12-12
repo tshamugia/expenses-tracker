@@ -410,7 +410,8 @@ export function registerExtrackerTools(server: McpServer): void {
     'delete_transaction',
     {
       title: 'Delete transaction',
-      description: 'Permanently delete a ledger entry. Requires the write scope.',
+      description:
+        'Permanently delete a ledger entry. A debt installment it paid goes back to unpaid, a goal contribution or withdrawal booked with it is removed, and a deleted salary auto-accrual is not booked again. Requires the write scope.',
       inputSchema: z.object({ transactionId: UUID }),
       readOnly: false,
     },

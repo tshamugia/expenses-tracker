@@ -12,6 +12,8 @@ const { mockAuth, mockPrisma, mockNotify, mockStatus } = vi.hoisted(() => ({
       update: vi.fn(),
       delete: vi.fn(),
     },
+    debtScheduleItem: { findMany: vi.fn() },
+    goalContribution: { findMany: vi.fn() },
     $transaction: vi.fn(),
   },
   mockNotify: vi.fn(),
@@ -217,6 +219,11 @@ describe('deleteTransaction', () => {
   it('deletes an owned transaction', async () => {
     mockPrisma.transaction.findFirst.mockResolvedValue(makeTransaction())
     mockPrisma.transaction.delete.mockResolvedValue(makeTransaction())
+    mockPrisma.debtScheduleItem.findMany.mockResolvedValue([])
+    mockPrisma.goalContribution.findMany.mockResolvedValue([])
+    mockPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
+      fn(mockPrisma)
+    )
 
     const result = await deleteTransaction('tx-1')
 
