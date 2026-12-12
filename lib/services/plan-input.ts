@@ -104,9 +104,12 @@ export async function gatherPlanInput(
         debt: { select: { name: true, currency: true } },
       },
     }),
+    // ACHIEVED goals are fetched too: one completed by a contribution inside
+    // this month still owes this month's requirement (it is skipped below when
+    // it was already fully funded at the start of the month).
     prisma.goal.findMany({
-      where: { userId, status: 'ACTIVE' },
-      include: { contributions: { select: { amount: true } } },
+      where: { userId, status: { in: ['ACTIVE', 'ACHIEVED'] } },
+      include: { contributions: { select: { amount: true, date: true } } },
     }),
   ])
 
@@ -168,11 +171,20 @@ export async function gatherPlanInput(
     // Goal amounts (target, contributions, stored pace) live in the goal's own
     // currency; the plan is in the default currency, so convert all three —
     // a $3,000 goal must not be planned as 3,000₾.
+    //
+    // The month's requirement is measured from the balance at the START of the
+    // month: contributions made inside the month count toward meeting it, not
+    // toward lowering it (issue #27 — 3,000 over 3 months asks 1,000; a 750
+    // contribution must not turn that into "750 is enough").
     const saved = roundMoney(
-      g.contributions.reduce((s, c) => s + toDefault(Number(c.amount), g.currency), 0)
+      g.contributions.reduce(
+        (s, c) => (c.date < monthStart ? s + toDefault(Number(c.amount), g.currency) : s),
+        0
+      )
     )
     const target = toDefault(Number(g.targetAmount), g.currency)
     const remaining = Math.max(0, roundMoney(target - saved))
+    if (g.status === 'ACHIEVED' && remaining <= 0) continue
     const storedContribution =
       g.monthlyContribution === null
         ? null
