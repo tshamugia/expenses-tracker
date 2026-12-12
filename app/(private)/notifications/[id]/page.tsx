@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { getNotificationById } from '@/lib/actions/notification-actions'
+import { getDateFnsLocale } from '@/i18n/date-locale-server'
 import { MarkNotificationRead } from '@/components/notifications/mark-notification-read'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -82,6 +83,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
   }
 
   const notification = result.data
+  const dateLocale = await getDateFnsLocale()
 
   const Icon = notificationIcons[notification.type as NotificationType]
   const colors = notificationColors[notification.type as NotificationType]
@@ -152,11 +154,12 @@ async function NotificationDetailContent({ id }: { id: string }) {
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Created</p>
                 <p className="text-sm">
-                  {format(new Date(notification.createdAt), 'PPpp')}
+                  {format(new Date(notification.createdAt), 'PPpp', { locale: dateLocale })}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {formatDistanceToNow(new Date(notification.createdAt), {
                     addSuffix: true,
+                    locale: dateLocale,
                   })}
                 </p>
               </div>
@@ -173,6 +176,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
                   <p className="text-xs text-muted-foreground">
                     {formatDistanceToNow(new Date(notification.updatedAt), {
                       addSuffix: true,
+                      locale: dateLocale,
                     })}
                   </p>
                 )}
@@ -214,7 +218,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Due Date</span>
                     <span className="text-sm">
-                      {format(new Date(metadata.dueDate), 'PP')}
+                      {format(new Date(metadata.dueDate), 'PP', { locale: dateLocale })}
                     </span>
                   </div>
                 )}

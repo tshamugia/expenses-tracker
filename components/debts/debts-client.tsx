@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Landmark, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +29,7 @@ interface DebtsClientProps {
 
 export function DebtsClient({ overview }: DebtsClientProps) {
   const t = useTranslations('Debts')
+  const dateLocale = useDateFnsLocale()
   const router = useRouter()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -114,7 +116,7 @@ export function DebtsClient({ overview }: DebtsClientProps) {
                 {overview.nextPayment.amount.toFixed(2)}
                 {getCurrencySymbol(overview.nextPayment.currency as Currency)}
                 <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  {format(new Date(overview.nextPayment.dueDate), 'dd MMM')}
+                  {format(new Date(overview.nextPayment.dueDate), 'dd MMM', { locale: dateLocale })}
                 </span>
               </p>
             ) : (
@@ -176,6 +178,7 @@ export function DebtsClient({ overview }: DebtsClientProps) {
 
 function DebtCard({ item }: { item: DebtListItem }) {
   const t = useTranslations('Debts')
+  const dateLocale = useDateFnsLocale()
   const { debt, progress } = item
   const symbol = getCurrencySymbol(debt.currency as Currency)
   const percent = Math.round(progress.progressRatio * 100)
@@ -227,7 +230,7 @@ function DebtCard({ item }: { item: DebtListItem }) {
             <div>
               <p className="text-xs text-muted-foreground">{t('endDate')}</p>
               <p className="font-semibold">
-                {progress.endDate ? format(new Date(progress.endDate), 'MMM yyyy') : '—'}
+                {progress.endDate ? format(new Date(progress.endDate), 'MMM yyyy', { locale: dateLocale }) : '—'}
               </p>
             </div>
           </div>
