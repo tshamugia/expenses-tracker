@@ -179,3 +179,108 @@ describe('payment card ownership', () => {
     expect(mockPrisma.expense.create.mock.calls[0][0].data.userId).toBe(USER_ID)
   })
 })
+
+describe('updateExpenseForUser keeps the current Payment in sync', () => {
+  const updatedExpense = (overrides: Record<string, unknown> = {}) => ({
+    ...EXPENSE,
+    payments: [],
+    ...overrides,
+  })
+
+  beforeEach(() => {
+    mockPrisma.payment.update.mockReturnValue('payment-write')
+    mockPrisma.payment.create.mockReturnValue('payment-create')
+    mockPrisma.expense.update.mockReturnValue('expense-write')
+    mockPrisma.$transaction.mockImplementation(async () => [
+      {},
+      updatedExpense({ amount: 950 }),
+    ])
+  })
+
+  it('moves the pending payment to the new date and amount in one $transaction', async () => {
+    const newDate = new Date('2026-08-20')
+
+    const result = await updateExpenseForUser(USER_ID, 'exp-1', { amount: 950, nextDueDate: newDate })
+
+    expect(result.success).toBe(true)
+    expect(mockPrisma.payment.findFirst).toHaveBeenCalledWith({
+      where: { expenseId: 'exp-1', paid: false },
+      orderBy: { dueDate: 'asc' },
+    })
+    expect(mockPrisma.payment.update).toHaveBeenCalledWith({
+      where: { id: 'pay-1' },
+      data: { amount: 950, dueDate: newDate, snoozedUntil: null },
+    })
+    // payment write first, so the returned expense includes the moved payment
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(['payment-write', 'expense-write'])
+    // a new date re-anchors the schedule's day of month
+    expect(mockPrisma.expense.update.mock.calls[0][0].data.startDate).toBe(newDate)
+  })
+
+  it('changes only the amount when the date is unchanged (snooze kept)', async () => {
+    await updateExpenseForUser(USER_ID, 'exp-1', {
+      amount: 950,
+      nextDueDate: new Date('2026-08-05T12:00:00Z'),
+    })
+
+    const { data } = mockPrisma.payment.update.mock.calls[0][0]
+    expect(data.amount).toBe(950)
+    expect(data).not.toHaveProperty('snoozedUntil')
+    expect(mockPrisma.expense.update.mock.calls[0][0].data.startDate).toBeUndefined()
+  })
+
+  it('creates a pending payment when the bill had none and now gets a due date', async () => {
+    mockPrisma.payment.findFirst.mockResolvedValue(null)
+    const newDate = new Date('2026-09-01')
+
+    await updateExpenseForUser(USER_ID, 'exp-1', { nextDueDate: newDate })
+
+    expect(mockPrisma.payment.create).toHaveBeenCalledWith({
+      data: { expenseId: 'exp-1', dueDate: newDate, amount: 800, paid: false },
+    })
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(['payment-create', 'expense-write'])
+  })
+
+  it('leaves payments alone when neither date nor amount changes', async () => {
+    mockPrisma.expense.update.mockResolvedValue(updatedExpense({ title: 'Rent' }))
+
+    const result = await updateExpenseForUser(USER_ID, 'exp-1', { title: 'Rent' })
+
+    expect(result.success).toBe(true)
+    expect(mockPrisma.payment.findFirst).not.toHaveBeenCalled()
+    expect(mockPrisma.payment.update).not.toHaveBeenCalled()
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('month-end recurring bills', () => {
+  it('rolls a 31st bill back to the 31st after a short month', async () => {
+    mockPrisma.expense.findFirst.mockResolvedValue({
+      ...EXPENSE,
+      isRecurring: true,
+      recurrenceRule: 'RRULE:FREQ=MONTHLY;INTERVAL=1',
+      startDate: new Date(2026, 0, 31),
+      nextDueDate: new Date(2026, 1, 28),
+    })
+    mockPrisma.payment.findFirst
+      .mockResolvedValueOnce({ ...PAYMENT, dueDate: new Date(2026, 1, 28) }) // unpaid Feb payment
+      .mockResolvedValueOnce(null) // no duplicate next payment
+
+    await markExpensePaid(USER_ID, 'exp-1')
+
+    expect(mockPrisma.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ dueDate: new Date(2026, 2, 31) }),
+    })
+  })
+
+  it('createExpenseForUser anchors the schedule on the first due date', async () => {
+    mockPrisma.expense.create.mockResolvedValue({ id: 'exp-2' })
+    mockPrisma.payment.create.mockResolvedValue({ id: 'pay-2' })
+    mockPrisma.expense.findUnique.mockResolvedValue({ ...EXPENSE, id: 'exp-2', payments: [] })
+    const due = new Date('2099-01-31')
+
+    await createExpenseForUser(USER_ID, { title: 'Rent', amount: 800, currency: 'GEL', nextDueDate: due })
+
+    expect(mockPrisma.expense.create.mock.calls[0][0].data.startDate).toBe(due)
+  })
+})
