@@ -1,19 +1,47 @@
 'use server'
 
 import { hash } from 'bcryptjs'
+import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
 import { sendPasswordResetEmail } from '@/lib/services/email'
 import { validatePassword } from '@/lib/utils/password-validation'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
-import { generateSixDigitCode } from '@/lib/utils/token'
+import { generateSixDigitCode, hashCode } from '@/lib/utils/token'
 import {
   PASSWORD_RESET_TOKEN_EXPIRY_MINUTES,
+  RATE_LIMIT_CHANGE_PASSWORD,
   RATE_LIMIT_RESET,
+  RESET_CODE_MAX_ATTEMPTS,
 } from '@/lib/constants/app-config'
 
 export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
+
+const TOO_MANY_ATTEMPTS = 'Too many attempts. Please try again later.'
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+/**
+ * Counts every code check for an email (from any IP). Once the budget is
+ * spent, all outstanding reset codes for that email are invalidated, so a
+ * 6-digit code can't be guessed by trying many values.
+ */
+async function consumeResetCodeAttempt(email: string): Promise<boolean> {
+  const rate = checkRateLimit(
+    `reset-code:${normalizeEmail(email)}`,
+    RESET_CODE_MAX_ATTEMPTS,
+    PASSWORD_RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000
+  )
+  if (rate.allowed) return true
+  await prisma.passwordResetToken.updateMany({
+    where: { email, used: false },
+    data: { used: true },
+  })
+  return false
+}
 
 /**
  * Request password reset - sends email with code
@@ -70,7 +98,8 @@ export async function requestPasswordReset(
     await prisma.passwordResetToken.create({
       data: {
         email,
-        token: code,
+        // Only the hash is stored; the plain code goes out by email
+        token: hashCode(code),
         expires,
         used: false,
       },
@@ -117,13 +146,16 @@ export async function verifyResetCode(
       RATE_LIMIT_RESET.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
+      return { success: false, error: TOO_MANY_ATTEMPTS }
+    }
+    if (!(await consumeResetCodeAttempt(email))) {
+      return { success: false, error: TOO_MANY_ATTEMPTS }
     }
 
     const resetToken = await prisma.passwordResetToken.findFirst({
       where: {
         email,
-        token: code,
+        token: hashCode(code),
         used: false,
         expires: {
           gt: new Date(), // Not expired
@@ -166,11 +198,15 @@ export async function resetPasswordWithCode(
       return { success: false, error: validation.error! }
     }
 
+    if (!(await consumeResetCodeAttempt(email))) {
+      return { success: false, error: TOO_MANY_ATTEMPTS }
+    }
+
     // Find valid reset token
     const resetToken = await prisma.passwordResetToken.findFirst({
       where: {
         email,
-        token: code,
+        token: hashCode(code),
         used: false,
         expires: {
           gt: new Date(),
@@ -225,14 +261,28 @@ export async function resetPasswordWithCode(
 }
 
 /**
- * Change password for authenticated user (from profile page)
+ * Change password for the signed-in user (from profile page)
  */
 export async function changePassword(
-  userId: string,
   currentPassword: string,
   newPassword: string
 ): Promise<ActionResult> {
   try {
+    const session = await auth()
+    const userId = session?.user?.id
+    if (!userId) {
+      return { success: false, error: 'Unauthorized' }
+    }
+
+    const rate = checkRateLimit(
+      `change-password:${userId}`,
+      RATE_LIMIT_CHANGE_PASSWORD.limit,
+      RATE_LIMIT_CHANGE_PASSWORD.windowMs
+    )
+    if (!rate.allowed) {
+      return { success: false, error: TOO_MANY_ATTEMPTS }
+    }
+
     // Validate new password strength
     const validation = validatePassword(newPassword)
     if (!validation.isValid) {
