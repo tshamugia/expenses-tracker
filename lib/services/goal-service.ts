@@ -340,6 +340,8 @@ export async function contributeToGoalForUser(
  * Withdraw from a goal: a deliberate action requiring a reason. Records a
  * negative GoalContribution and mirrors it into the ledger as INCOME (money
  * returned to spendable) — atomic. Cannot exceed the amount saved.
+ * The mirrored INCOME is not earned income: income actuals, the income
+ * forecast and the windfall check leave it out (see goal-withdrawals.ts).
  */
 export async function withdrawFromGoalForUser(
   userId: string,

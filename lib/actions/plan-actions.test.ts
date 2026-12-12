@@ -250,6 +250,56 @@ describe('windfall recommendation', () => {
     expect(r.success).toBe(true)
     expect(r.data?.windfall).toBeNull()
   })
+
+  it('offers no windfall when the only excess is a goal/reserve withdrawal (issue #20)', async () => {
+    mockPrisma.monthlyPlan.findUnique.mockResolvedValue({ id: 'plan-1' })
+    mockPrisma.monthlyPlan.findFirstOrThrow.mockResolvedValue({
+      id: 'plan-1',
+      userId: USER_ID,
+      status: 'CONFIRMED',
+      month: '2026-09',
+      forecastIncome: 4000,
+      forecastStable: 4000,
+      forecastVariable: 0,
+      actualIncome: null,
+      safeToSpend: 2000,
+      currency: 'GEL',
+      confirmedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      allocations: [
+        { id: 'free', kind: 'FREE', refId: null, label: 'Free', planned: 2000, actual: null },
+      ],
+    })
+    // INCOME ledger: salary 4000 (= forecast) + a 300 reserve withdrawal that
+    // goal-service mirrors into the ledger as INCOME (tx-wd)
+    const incomeLedger = [
+      { id: 'tx-salary', amount: 4000 },
+      { id: 'tx-wd', amount: 300 },
+    ]
+    mockPrisma.transaction.aggregate.mockImplementation(
+      async ({ where }: { where: { id?: { notIn: string[] } } }) => {
+        const excluded = new Set(where.id?.notIn ?? [])
+        const sum = incomeLedger
+          .filter((t) => !excluded.has(t.id))
+          .reduce((s, t) => s + t.amount, 0)
+        return { _sum: { amount: sum } }
+      }
+    )
+    mockPrisma.goalContribution.findMany.mockResolvedValue([
+      { goalId: 'goal-res', amount: -300, transactionId: 'tx-wd', goal: { isEmergencyFund: true, currency: 'GEL' } },
+    ])
+    mockPrisma.notificationPreference.findUnique.mockResolvedValue({
+      windfallDebtPct: 50,
+      windfallGoalsPct: 30,
+      windfallFreePct: 20,
+    })
+
+    const r = await getActivePlan('2026-09')
+    expect(r.success).toBe(true)
+    // Before the fix the withdrawal read as 300 of excess income → false windfall
+    expect(r.data?.windfall).toBeNull()
+  })
 })
 
 describe('closeMonth', () => {

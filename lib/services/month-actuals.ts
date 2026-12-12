@@ -11,6 +11,10 @@
 
 import prisma from '@/lib/db/prisma'
 import { roundMoney } from '@/lib/services/amortization'
+import {
+  excludeTransactionIds,
+  findGoalWithdrawalTransactionIds,
+} from '@/lib/services/goal-withdrawals'
 import { deltaPct } from '@/lib/services/month-close'
 import type { CurrencyContext } from '@/lib/services/spend-status-service'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
@@ -94,6 +98,11 @@ export async function gatherMonthActuals(
       context.eurRate
     )
 
+  // Goal/reserve withdrawals are ledgered as INCOME but are the user's own
+  // savings coming back, not earned income — keep them out of the income total
+  // (and so out of the windfall check that reads it). Issue #20.
+  const notGoalWithdrawal = excludeTransactionIds(await findGoalWithdrawalTransactionIds(userId))
+
   const [expenseTxs, incomeAgg, categories, goalContribs, debtItems, newDebts] =
     await Promise.all([
       prisma.transaction.findMany({
@@ -101,7 +110,7 @@ export async function gatherMonthActuals(
         select: { id: true, amount: true, currency: true, categoryId: true, expenseId: true },
       }),
       prisma.transaction.aggregate({
-        where: { userId, type: 'INCOME', date: { gte: monthStart, lte: monthEnd } },
+        where: { userId, type: 'INCOME', date: { gte: monthStart, lte: monthEnd }, ...notGoalWithdrawal },
         _sum: { amount: true },
         // aggregate can't convert currencies; income is summed raw then treated
         // as default currency (matches the rest of the money model here)

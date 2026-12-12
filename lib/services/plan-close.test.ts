@@ -134,4 +134,35 @@ describe('closePlanForUser', () => {
     expect(result.data.actualSetAside).toBe(100)
     expect(result.data.achieved).toBe(false)
   })
+
+  it('keeps a goal/reserve withdrawal out of the recorded actual income (issue #20)', async () => {
+    mockPrisma.monthlyPlan.findFirst.mockResolvedValue(makePlan())
+    // INCOME ledger this month: salary 4000 + a 300 reserve withdrawal that
+    // goal-service mirrors into the ledger as INCOME (tx-wd)
+    const incomeLedger = [
+      { id: 'tx-salary', amount: 4000 },
+      { id: 'tx-wd', amount: 300 },
+    ]
+    mockPrisma.transaction.aggregate.mockImplementation(
+      async ({ where }: { where: { id?: { notIn: string[] } } }) => {
+        const excluded = new Set(where.id?.notIn ?? [])
+        const sum = incomeLedger
+          .filter((t) => !excluded.has(t.id))
+          .reduce((s, t) => s + t.amount, 0)
+        return { _sum: { amount: sum } }
+      }
+    )
+    mockPrisma.goalContribution.findMany.mockResolvedValue([
+      { goalId: 'goal-res', amount: -300, transactionId: 'tx-wd', goal: { isEmergencyFund: true, currency: 'GEL' } },
+    ])
+
+    const result = await closePlanForUser(USER_ID, 'plan-1')
+
+    expect(result.ok).toBe(true)
+    const statusUpd = mockPrisma.monthlyPlan.update.mock.calls.find(
+      (c) => c[0].data.status === 'CLOSED'
+    )
+    // 4000 salary only — the withdrawal is the user's own savings, not income
+    expect(statusUpd?.[0].data.actualIncome).toBe(4000)
+  })
 })
