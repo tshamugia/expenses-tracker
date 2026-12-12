@@ -1105,5 +1105,54 @@
       "rights": "© {year} ExTracker. All rights reserved.",
       "madeWith": "Made with <heart></heart> by the ExTracker team"
     }
+  },
+  "NotificationSettings": {
+    "emailTitle": "Email Notifications",
+    "emailDescription": "Manage your email notification preferences",
+    "emailLabel": "Enable Email Notifications",
+    "emailHint": "Receive email reminders for upcoming payments and expenses",
+    "emailEnabled": "Email notifications enabled",
+    "emailDisabled": "Email notifications disabled",
+    "updateFailed": "Failed to update notification settings",
+    "youWillReceive": "You will receive notifications for:",
+    "itemUpcoming": "Upcoming payment due dates",
+    "itemOverdue": "Overdue expenses",
+    "itemRecurring": "Recurring payment reminders",
+    "itemMonthly": "Monthly expense summaries",
+    "pushTitle": "Push Notifications",
+    "pushDescription": "Get payment reminders pushed to this device, even when the app is closed",
+    "pushLabel": "Enable Push Notifications",
+    "pushHintSupported": "Allow ExtraTracker to send push notifications to this browser",
+    "pushHintUnsupported": "This browser does not support push notifications",
+    "pushEnabled": "Push notifications enabled",
+    "pushDisabled": "Push notifications disabled",
+    "pushUpdateFailed": "Failed to update push notifications",
+    "pushNotConfigured": "Push notifications are not configured on the server",
+    "pushPermissionDenied": "Notification permission was denied",
+    "leadTimeTitle": "Reminder Timing",
+    "leadTimeDescription": "How many days before a due date you get payment reminders (email, push and in-app)",
+    "leadTimeLabel": "Remind me",
+    "leadTimeOption": "{days, plural, =0 {On the due day} one {# day before} other {# days before}}",
+    "leadTimeSaved": "Reminders will come {days, plural, =0 {on the due day} one {# day before} other {# days before}}"
+  },
+  "ThemeSettings": {
+    "title": "Theme Preference",
+    "description": "Choose your preferred color theme for the application",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "preview": "Theme Preview",
+    "background": "Background",
+    "primary": "Primary",
+    "card": "Card",
+    "muted": "Muted",
+    "systemHint": "Theme will automatically match your system preferences",
+    "currentHint": "Currently using the {theme} theme",
+    "changed": "Theme changed to {theme}",
+    "updateFailed": "Failed to update theme"
+  },
+  "ThemeToggle": {
+    "toggle": "Toggle theme",
+    "saveFailed": "Couldn't save your theme preference"
   }
 }
