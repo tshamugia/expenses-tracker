@@ -21,6 +21,32 @@ export interface NotificationResult {
 }
 
 /**
+ * Dedup for overdue payment reminders (same approach as the debt reminders'
+ * metadata marker): true when the user already has an overdue notification
+ * for this payment, so the daily cron sends it at most once instead of on
+ * every run. Matches the metadata that every payment notification already
+ * writes ("paymentId" + "isOverdue":true), so notifications created before
+ * this check existed — including the instant one from
+ * notifyPastOrOverdueExpense — also count, and no schema change is needed.
+ */
+async function hasOverduePaymentNotification(
+  userId: string,
+  paymentId: string
+): Promise<boolean> {
+  const existing = await prisma.notification.findFirst({
+    where: {
+      userId,
+      AND: [
+        { metadata: { contains: `"paymentId":"${paymentId}"` } },
+        { metadata: { contains: '"isOverdue":true' } },
+      ],
+    },
+    select: { id: true },
+  })
+  return existing !== null
+}
+
+/**
  * Check for upcoming payments and send email notifications
  * This should be called by a cron job or scheduled task
  *
@@ -130,6 +156,11 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
 
           if (daysUntilDue < 0) {
             // Overdue
+            // Dedup: at most one overdue notification per payment
+            if (await hasOverduePaymentNotification(user.id, payment.id)) {
+              console.log(`  Skipping already-notified overdue payment: ${payment.expense.title}`)
+              continue
+            }
             const daysOverdue = Math.abs(daysUntilDue)
             notificationType = 'error'
             notificationTitle = 'Overdue Payment'
@@ -430,6 +461,10 @@ export async function sendUserPaymentNotifications(
       let messageText = ''
 
       if (daysUntilDue < 0) {
+        // Dedup: at most one overdue notification per payment
+        if (await hasOverduePaymentNotification(userId, payment.id)) {
+          continue
+        }
         const daysOverdue = Math.abs(daysUntilDue)
         notificationType = 'error'
         notificationTitle = 'Overdue Payment'
