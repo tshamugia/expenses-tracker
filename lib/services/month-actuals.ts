@@ -132,8 +132,10 @@ export async function gatherMonthActuals(
           debt: { select: { currency: true } },
         },
       }),
+      // New borrowing only: a loan the user already had when adding it is not
+      // new debt in the month it was registered.
       prisma.debt.findMany({
-        where: { userId, createdAt: { gte: monthStart, lte: monthEnd } },
+        where: { userId, preExisting: false, createdAt: { gte: monthStart, lte: monthEnd } },
         select: { principal: true, currency: true },
       }),
     ])

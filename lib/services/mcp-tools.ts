@@ -733,6 +733,12 @@ export function registerExtrackerTools(server: McpServer): void {
         firstPaymentDate: ISO_DATE,
         termMonths: z.number().int().min(1).max(1200).optional(),
         monthlyPayment: MONEY.optional(),
+        preExisting: z
+          .boolean()
+          .optional()
+          .describe(
+            'true when registering a loan the user already had (principal = what is still owed); it is then not counted as new debt this month. Default false = newly taken.'
+          ),
       }),
       readOnly: false,
     },

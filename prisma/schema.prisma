@@ -223,6 +223,7 @@ model Debt {
   currency         String     @default("GEL")
   firstPaymentDate DateTime // first installment; the rest fall on the same day monthly
   status           DebtStatus @default(ACTIVE)
+  preExisting      Boolean    @default(false) // registered as a loan the user already had → not new debt in the month it was added
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
