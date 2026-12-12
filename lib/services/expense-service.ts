@@ -637,16 +637,20 @@ export async function markExpensePaidForUser(
       : null
 
     // Mark payment as paid AND mirror it into the unified Transaction ledger
-    // atomically — either both records are written or neither (Phase 1 §5)
-    await prisma.$transaction([
-      prisma.payment.update({
-        where: { id: payment.id },
+    // atomically — either both records are written or neither (Phase 1 §5).
+    // The paid flag is claimed with a conditional update inside the
+    // transaction, so a double-click (two requests that both read the payment
+    // as unpaid) writes one ledger entry, not two.
+    const claimed = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.payment.updateMany({
+        where: { id: payment.id, paid: false },
         data: {
           paid: true,
           paidAt: new Date(),
         },
-      }),
-      prisma.transaction.create({
+      })
+      if (count === 0) return false
+      await tx.transaction.create({
         data: {
           userId,
           type: 'EXPENSE',
@@ -658,8 +662,16 @@ export async function markExpensePaidForUser(
           description: expense.title,
           entrySource,
         },
-      }),
-    ])
+      })
+      return true
+    })
+
+    if (!claimed) {
+      return {
+        success: false,
+        error: 'This payment is already paid',
+      }
+    }
 
     // Business logic: For recurring expenses, roll the schedule forward.
     // Advance the expense's nextDueDate by one recurrence interval and create

@@ -19,6 +19,7 @@ import { getCategoriesWithSpend } from '@/lib/actions/category-actions'
 import { quickAddExpense } from '@/lib/actions/transaction-actions'
 import { useTransactionStore } from '@/lib/stores/transaction-store'
 import { getCurrencySymbol, type Currency } from '@/lib/utils/currency-conversion'
+import { useSingleFlight } from '@/lib/hooks/use-single-flight'
 import {
   QuickAddExpenseDialog,
   type QuickAddCategory,
@@ -37,6 +38,7 @@ export function QuickAddLauncher({ variant }: QuickAddLauncherProps) {
   const [open, setOpen] = useState(false)
   const [categories, setCategories] = useState<QuickAddCategory[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const runOnce = useSingleFlight()
   const { optimisticAdd, optimisticRemove, optimisticReplace } =
     useTransactionStore()
 
@@ -58,7 +60,8 @@ export function QuickAddLauncher({ variant }: QuickAddLauncherProps) {
     }
   }, [])
 
-  const handleSubmit = async (data: QuickAddFormData) => {
+  // Guarded: a double-click / double Enter must not add the expense twice.
+  const handleSubmit = (data: QuickAddFormData) => runOnce(async () => {
     const category = categories.find((c) => c.id === data.categoryId)
     const tempId = `temp-${Date.now()}`
 
@@ -119,7 +122,7 @@ export function QuickAddLauncher({ variant }: QuickAddLauncherProps) {
         description: result.error,
       })
     }
-  }
+  })
 
   return (
     <>

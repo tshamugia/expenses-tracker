@@ -298,7 +298,16 @@ export async function recordDebtPaymentForUser(
     }
   }
 
-  const { paidOff } = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
+    // Claim the installment first with a conditional update: of two concurrent
+    // requests (double-click) only one flips `paid`, so only one ledger entry
+    // is written. The `item.paid` check above is just the fast path.
+    const { count } = await tx.debtScheduleItem.updateMany({
+      where: { id: item.id, paid: false },
+      data: { paid: true, paidAt, paidAmount: amount },
+    })
+    if (count === 0) return { alreadyPaid: true as const }
+
     const transaction = await tx.transaction.create({
       data: {
         userId,
@@ -314,9 +323,6 @@ export async function recordDebtPaymentForUser(
     await tx.debtScheduleItem.update({
       where: { id: item.id },
       data: {
-        paid: true,
-        paidAt,
-        paidAmount: amount,
         transactionId: transaction.id,
         ...(reschedule && {
           payment: reschedule.paidRow.payment,
@@ -360,6 +366,8 @@ export async function recordDebtPaymentForUser(
     }
     return { paidOff: false }
   })
+  if ('alreadyPaid' in outcome) return fail('Installment is already paid')
+  const { paidOff } = outcome
 
   if (paidOff) {
     // Best-effort milestone — never blocks the payment write

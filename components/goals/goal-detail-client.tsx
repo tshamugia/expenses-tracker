@@ -9,6 +9,7 @@
  */
 
 import { useState, useTransition } from 'react'
+import { useSingleFlight } from '@/lib/hooks/use-single-flight'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
@@ -49,6 +50,7 @@ export function GoalDetailClient({ detail }: GoalDetailClientProps) {
   const [movementMode, setMovementMode] = useState<GoalMovementMode | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
+  const runOnce = useSingleFlight()
 
   const isReserve = goal.isEmergencyFund
 
@@ -63,7 +65,7 @@ export function GoalDetailClient({ detail }: GoalDetailClientProps) {
 
   const handleMovement = (data: GoalMovementData) => {
     if (!movementMode) return
-    startTransition(async () => {
+    startTransition(() => runOnce(async () => {
       const result =
         movementMode === 'contribute'
           ? await contributeToGoal(goal.id, { amount: data.amount, date: data.date })
@@ -81,7 +83,7 @@ export function GoalDetailClient({ detail }: GoalDetailClientProps) {
       } else {
         toast.error(tm('failed'), { description: result.error })
       }
-    })
+    }))
   }
 
   const handleEdit = (data: GoalFormData) => {

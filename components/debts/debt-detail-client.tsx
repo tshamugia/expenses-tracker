@@ -8,6 +8,7 @@
  */
 
 import { useState, useTransition } from 'react'
+import { useSingleFlight } from '@/lib/hooks/use-single-flight'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
@@ -46,6 +47,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
   const [simulatorOpen, setSimulatorOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
+  const runOnce = useSingleFlight()
 
   const statusLabel =
     debt.status === 'PAID_OFF'
@@ -55,7 +57,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
         : t('statusActive')
 
   const handleRecordPayment = (item: SerializedScheduleItem) => {
-    startTransition(async () => {
+    startTransition(() => runOnce(async () => {
       const result = await recordDebtPayment(item.id)
       if (result.success) {
         toast.success(result.data?.paidOff ? t('debtClosed') : t('paymentRecorded'))
@@ -63,11 +65,11 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
       } else {
         toast.error(t('recordFailed'), { description: result.error })
       }
-    })
+    }))
   }
 
   const handleApply = (input: { type: PrepaymentType; amount: number }) => {
-    startTransition(async () => {
+    startTransition(() => runOnce(async () => {
       const result = await applyPrepayment(debt.id, input)
       if (result.success) {
         toast.success(result.data?.paidOff ? t('debtClosed') : t('paymentRecorded'))
@@ -76,7 +78,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
       } else {
         toast.error(t('recordFailed'), { description: result.error })
       }
-    })
+    }))
   }
 
   const handleEdit = (data: DebtFormData) => {

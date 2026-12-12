@@ -10,6 +10,7 @@ const { mockPrisma, mockPaidOff, mockRegeneratePlan } = vi.hoisted(() => ({
       createMany: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       count: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -72,6 +73,7 @@ beforeEach(() => {
   mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => cb(mockPrisma))
   mockPrisma.transaction.create.mockResolvedValue({ id: 'tx-1' })
   mockPrisma.debtScheduleItem.update.mockResolvedValue({})
+  mockPrisma.debtScheduleItem.updateMany.mockResolvedValue({ count: 1 })
   mockPrisma.debtScheduleItem.deleteMany.mockResolvedValue({ count: 0 })
   mockPrisma.debtScheduleItem.createMany.mockResolvedValue({ count: 0 })
   mockPrisma.debt.update.mockResolvedValue(makeDebt())
@@ -91,10 +93,12 @@ describe('recordDebtPaymentForUser — amount differs from the installment', () 
     const result = await recordDebtPaymentForUser(USER_ID, 'item-1', { amount: 150 })
 
     expect(result.ok).toBe(true)
+    expect(mockPrisma.debtScheduleItem.updateMany).toHaveBeenCalledWith({
+      where: { id: 'item-1', paid: false },
+      data: expect.objectContaining({ paid: true, paidAmount: 150 }),
+    })
     const update = mockPrisma.debtScheduleItem.update.mock.calls[0][0]
     expect(update.data).toMatchObject({
-      paid: true,
-      paidAmount: 150,
       payment: 150,
       principalPart: 75, // 150 − 75.00 interest
       remainingPrincipal: 4925,

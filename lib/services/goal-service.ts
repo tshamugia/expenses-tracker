@@ -11,6 +11,7 @@
 
 import { differenceInCalendarMonths } from 'date-fns'
 import prisma from '@/lib/db/prisma'
+import type { Prisma } from '@prisma/client'
 import {
   calcReserveTarget,
   requiredMonthlyContribution,
@@ -271,12 +272,24 @@ export async function getGoalDetailForUser(
 // --- contributions & withdrawals ---------------------------------------------
 
 /** Sum of a goal's signed contributions (saved so far). */
-async function sumSaved(goalId: string): Promise<number> {
-  const agg = await prisma.goalContribution.aggregate({
+async function sumSaved(
+  goalId: string,
+  db: Pick<Prisma.TransactionClient, 'goalContribution'> = prisma
+): Promise<number> {
+  const agg = await db.goalContribution.aggregate({
     where: { goalId },
     _sum: { amount: true },
   })
   return roundMoney(Number(agg._sum.amount ?? 0))
+}
+
+/**
+ * Lock the goal row for the rest of the transaction, so two concurrent
+ * movements on the same goal (a double-click) run one after the other and the
+ * second sees the first one's balance.
+ */
+async function lockGoal(tx: Prisma.TransactionClient, goalId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "Goal" WHERE id = ${goalId}::uuid FOR UPDATE`
 }
 
 /**
@@ -306,9 +319,9 @@ export async function contributeToGoalForUser(
   const date = input.date ?? now
   const target = Number(goal.targetAmount)
 
-  const prevSaved = await sumSaved(goalId)
-
-  await prisma.$transaction(async (tx) => {
+  const prevSaved = await prisma.$transaction(async (tx) => {
+    await lockGoal(tx, goalId)
+    const savedBefore = await sumSaved(goalId, tx)
     const transaction = await tx.transaction.create({
       data: {
         userId,
@@ -323,6 +336,7 @@ export async function contributeToGoalForUser(
     await tx.goalContribution.create({
       data: { goalId, amount, date, transactionId: transaction.id },
     })
+    return savedBefore
   })
 
   const newSaved = roundMoney(prevSaved + amount)
@@ -381,10 +395,17 @@ export async function withdrawFromGoalForUser(
   const reason = input.reason.trim()
   const date = input.date ?? now
 
-  const saved = await sumSaved(goalId)
-  if (amount > saved) return fail('Cannot withdraw more than the saved amount')
+  if (amount > (await sumSaved(goalId))) {
+    return fail('Cannot withdraw more than the saved amount')
+  }
 
-  await prisma.$transaction(async (tx) => {
+  // Re-check the balance under a row lock inside the transaction: two
+  // concurrent withdrawals must not both pass the check above and overdraw.
+  const withdrawn = await prisma.$transaction(async (tx) => {
+    await lockGoal(tx, goalId)
+    const saved = await sumSaved(goalId, tx)
+    if (amount > saved) return false
+
     const transaction = await tx.transaction.create({
       data: {
         userId,
@@ -403,7 +424,9 @@ export async function withdrawFromGoalForUser(
     if (goal.status === 'ACHIEVED' && saved - amount < Number(goal.targetAmount)) {
       await tx.goal.update({ where: { id: goalId }, data: { status: 'ACTIVE' } })
     }
+    return true
   })
+  if (!withdrawn) return fail('Cannot withdraw more than the saved amount')
 
   try {
     await notifyReserveWithdrawal(userId, {

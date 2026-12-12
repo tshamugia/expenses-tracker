@@ -17,6 +17,7 @@ const { mockAuth, mockPrisma, mockContext, mockPaidOff, mockRegeneratePlan } = v
       createMany: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       count: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -113,6 +114,7 @@ beforeEach(() => {
   mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => unknown) =>
     cb(mockPrisma)
   )
+  mockPrisma.debtScheduleItem.updateMany.mockResolvedValue({ count: 1 })
 })
 
 describe('createDebt', () => {
@@ -271,12 +273,14 @@ describe('recordDebtPayment', () => {
         currency: 'GEL',
       }),
     })
-    expect(mockPrisma.debtScheduleItem.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'item-1' },
-        data: expect.objectContaining({ paid: true, transactionId: 'tx-1' }),
-      })
-    )
+    expect(mockPrisma.debtScheduleItem.updateMany).toHaveBeenCalledWith({
+      where: { id: 'item-1', paid: false },
+      data: expect.objectContaining({ paid: true, paidAmount: 249.62 }),
+    })
+    expect(mockPrisma.debtScheduleItem.update).toHaveBeenCalledWith({
+      where: { id: 'item-1' },
+      data: { transactionId: 'tx-1' },
+    })
     expect(mockPrisma.debt.update).not.toHaveBeenCalled()
     expect(mockPaidOff).not.toHaveBeenCalled()
   })

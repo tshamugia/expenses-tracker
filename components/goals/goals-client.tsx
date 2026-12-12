@@ -8,6 +8,7 @@
  */
 
 import { useMemo, useState, useTransition } from 'react'
+import { useSingleFlight } from '@/lib/hooks/use-single-flight'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Plus, Target } from 'lucide-react'
@@ -50,6 +51,7 @@ export function GoalsClient({ overview }: GoalsClientProps) {
   const [addOpen, setAddOpen] = useState(false)
   const [movement, setMovement] = useState<MovementTarget | null>(null)
   const [isPending, startTransition] = useTransition()
+  const runOnce = useSingleFlight()
 
   const reserve = overview.goals.find((g) => g.goal.isEmergencyFund) ?? null
   const userGoals = useMemo(
@@ -81,7 +83,7 @@ export function GoalsClient({ overview }: GoalsClientProps) {
 
   const handleMovement = (data: GoalMovementData) => {
     if (!movement) return
-    startTransition(async () => {
+    startTransition(() => runOnce(async () => {
       const result =
         movement.mode === 'contribute'
           ? await contributeToGoal(movement.goalId, {
@@ -110,7 +112,7 @@ export function GoalsClient({ overview }: GoalsClientProps) {
       } else {
         toast.error(tm('failed'), { description: result.error })
       }
-    })
+    }))
   }
 
   const handleRecalc = () => {
