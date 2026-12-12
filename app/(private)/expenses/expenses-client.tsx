@@ -138,7 +138,6 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
       // Call Server Action
       startTransition(async () => {
         const result = await createExpense({
-          userId,
           title: data.title,
           amount: data.amount,
           currency: data.currency,
@@ -201,7 +200,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
 
       // Call Server Action
       startTransition(async () => {
-        const result = await updateExpense(id, userId, {
+        const result = await updateExpense(id, {
           title: data.title,
           amount: data.amount,
           currency: data.currency,
@@ -251,7 +250,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
 
       // Call Server Action
       startTransition(async () => {
-        const result = await deleteExpense(id, userId)
+        const result = await deleteExpense(id)
 
         if (result.success) {
           toast.success('Expense deleted successfully!')
@@ -283,7 +282,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
 
       // Call Server Action
       startTransition(async () => {
-        const result = await markExpensePaid(id, userId)
+        const result = await markExpensePaid(id)
 
         if (result.success) {
           toast.success('Marked as paid!')
