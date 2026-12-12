@@ -15,6 +15,7 @@ import {
   buildSchedule,
   buildScheduleFromPayment,
   calcAnnuityPayment,
+  rescheduleAfterPayment,
   roundMoney,
   simulateExtraMonthly,
   simulateLumpSum,
@@ -243,6 +244,10 @@ export async function getDebtDetailForUser(
  * Record an installment: mark the schedule row paid and mirror it into the
  * ledger as an EXPENSE — atomically. Closing the final row flips the debt to
  * PAID_OFF and fires the milestone notification.
+ * When the amount differs from the scheduled payment, the row is settled with
+ * the principal the money actually covered and the unpaid rows after it are
+ * re-amortized from the real balance (underpaying lengthens the term,
+ * overpaying shortens it).
  * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
  */
 export async function recordDebtPaymentForUser(
@@ -263,6 +268,35 @@ export async function recordDebtPaymentForUser(
   if (!Number.isFinite(amount) || amount <= 0) return fail('Amount must be greater than zero')
   const paidAt = input.paidAt ?? now
 
+  const differsFromSchedule = Math.abs(amount - Number(item.payment)) >= 0.005
+  let reschedule: ReturnType<typeof rescheduleAfterPayment> | null = null
+  if (differsFromSchedule) {
+    const laterPaid = await prisma.debtScheduleItem.count({
+      where: { debtId: item.debtId, paid: true, seq: { gt: item.seq } },
+    })
+    if (laterPaid > 0) {
+      return fail('A later installment is already paid — record a different amount on the next unpaid installment')
+    }
+    try {
+      reschedule = rescheduleAfterPayment({
+        row: {
+          seq: item.seq,
+          dueDate: new Date(item.dueDate),
+          payment: Number(item.payment),
+          interestPart: Number(item.interestPart),
+          principalPart: Number(item.principalPart),
+          remainingPrincipal: Number(item.remainingPrincipal),
+        },
+        amountPaid: amount,
+        monthlyPayment: Number(item.debt.monthlyPayment),
+        annualRatePct: Number(item.debt.annualRatePct),
+        firstPaymentDate: new Date(item.debt.firstPaymentDate),
+      })
+    } catch {
+      return fail('Amount is too low — at the regular monthly payment the debt would never be paid off')
+    }
+  }
+
   const { paidOff } = await prisma.$transaction(async (tx) => {
     const transaction = await tx.transaction.create({
       data: {
@@ -278,8 +312,42 @@ export async function recordDebtPaymentForUser(
 
     await tx.debtScheduleItem.update({
       where: { id: item.id },
-      data: { paid: true, paidAt, paidAmount: amount, transactionId: transaction.id },
+      data: {
+        paid: true,
+        paidAt,
+        paidAmount: amount,
+        transactionId: transaction.id,
+        ...(reschedule && {
+          payment: reschedule.paidRow.payment,
+          principalPart: reschedule.paidRow.principalPart,
+          remainingPrincipal: reschedule.paidRow.remainingPrincipal,
+        }),
+      },
     })
+
+    if (reschedule) {
+      // Re-amortize everything after this row from the real balance
+      await tx.debtScheduleItem.deleteMany({
+        where: { debtId: item.debtId, paid: false, seq: { gt: item.seq } },
+      })
+      if (reschedule.tail.length > 0) {
+        await tx.debtScheduleItem.createMany({
+          data: reschedule.tail.map((row) => ({
+            debtId: item.debtId,
+            seq: row.seq,
+            dueDate: row.dueDate,
+            payment: row.payment,
+            interestPart: row.interestPart,
+            principalPart: row.principalPart,
+            remainingPrincipal: row.remainingPrincipal,
+          })),
+        })
+      }
+      await tx.debt.update({
+        where: { id: item.debtId },
+        data: { termMonths: item.seq + reschedule.tail.length },
+      })
+    }
 
     const remaining = await tx.debtScheduleItem.count({
       where: { debtId: item.debtId, paid: false },
@@ -351,11 +419,12 @@ function runSim(
   rows: ScheduleRow[],
   currentSeq: number,
   input: SimulatePrepaymentInput,
-  rate: number
+  rate: number,
+  firstPaymentDate: Date
 ): PrepaymentSimResult {
   return input.type === 'extra_monthly'
-    ? simulateExtraMonthly(rows, currentSeq, input.amount, rate)
-    : simulateLumpSum(rows, currentSeq, input.amount, rate)
+    ? simulateExtraMonthly(rows, currentSeq, input.amount, rate, firstPaymentDate)
+    : simulateLumpSum(rows, currentSeq, input.amount, rate, firstPaymentDate)
 }
 
 /** Read-only prepayment simulation — answers "N months earlier, Z saved". */
@@ -373,7 +442,7 @@ export async function simulatePrepaymentForUser(
 
   const rate = Number(loaded.debt.annualRatePct)
   const currentEndDate = loaded.rows[loaded.rows.length - 1]?.dueDate ?? null
-  const sim = runSim(loaded.rows, loaded.currentSeq, input, rate)
+  const sim = runSim(loaded.rows, loaded.currentSeq, input, rate, loaded.debt.firstPaymentDate)
 
   return ok({
     monthsSaved: sim.monthsSaved,
@@ -406,7 +475,7 @@ export async function applyPrepaymentForUser(
   const { debt, currentSeq, paidCount } = loaded
   const rate = Number(debt.annualRatePct)
   const currentEndDate = loaded.rows[loaded.rows.length - 1]?.dueDate ?? null
-  const sim = runSim(loaded.rows, currentSeq, input, rate)
+  const sim = runSim(loaded.rows, currentSeq, input, rate, debt.firstPaymentDate)
 
   // The regenerated unpaid tail (seq ≥ currentSeq)
   const newTail = sim.newSchedule.filter((row) => row.seq >= currentSeq)

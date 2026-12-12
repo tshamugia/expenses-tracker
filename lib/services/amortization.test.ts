@@ -6,6 +6,7 @@ import {
   calcTermMonths,
   rankDebtsForExtra,
   remainingPrincipalOf,
+  rescheduleAfterPayment,
   roundMoney,
   simulateExtraMonthly,
   simulateLumpSum,
@@ -319,5 +320,134 @@ describe('rankDebtsForExtra', () => {
       'z',
       'x',
     ])
+  })
+})
+
+describe('due dates after a prepayment (end-of-month first payment)', () => {
+  // First payment on Jan 31: Feb clamps to the 28th, but March is the 31st again.
+  const first = D(2026, 1, 31)
+  const base = buildSchedule({
+    principal: 5000,
+    annualRatePct: 18,
+    termMonths: 24,
+    firstPaymentDate: first,
+  })
+  it('buildSchedule only clamps the short month', () => {
+    expect(base[1].dueDate).toEqual(D(2026, 2, 28))
+    expect(base[2].dueDate).toEqual(D(2026, 3, 31))
+  })
+
+  it('a lump sum starting at a clamped row keeps later rows on the 31st', () => {
+    const result = simulateLumpSum(base, 2, 1000, 18, first)
+    const tail = result.newSchedule.slice(1)
+    expect(tail[0].dueDate).toEqual(D(2026, 2, 28))
+    expect(tail[1].dueDate).toEqual(D(2026, 3, 31))
+    expect(tail[2].dueDate).toEqual(D(2026, 4, 30))
+    expect(tail[3].dueDate).toEqual(D(2026, 5, 31))
+  })
+
+  it('extra monthly from a clamped row keeps later rows on the original day', () => {
+    const result = simulateExtraMonthly(base, 2, 100, 18, first)
+    expect(result.newSchedule[2].dueDate).toEqual(D(2026, 3, 31))
+    expect(result.newSchedule[4].dueDate).toEqual(D(2026, 5, 31))
+  })
+
+  it('without an explicit first date, counts from the seq-1 row', () => {
+    const result = simulateLumpSum(base, 2, 1000, 18)
+    expect(result.newSchedule[2].dueDate).toEqual(D(2026, 3, 31))
+  })
+
+  it('a second prepayment does not drift either', () => {
+    const once = simulateLumpSum(base, 2, 1000, 18, first).newSchedule
+    const twice = simulateLumpSum(once, 4, 500, 18, first).newSchedule
+    expect(twice.find((r) => r.seq === 5)?.dueDate).toEqual(D(2026, 5, 31))
+    expect(twice.find((r) => r.seq === 7)?.dueDate).toEqual(D(2026, 7, 31))
+  })
+})
+
+describe('rescheduleAfterPayment', () => {
+  const first = D(2026, 1, 15)
+  const base = buildSchedule({
+    principal: 5000,
+    annualRatePct: 18,
+    termMonths: 24,
+    firstPaymentDate: first,
+  })
+  const regular = base[0].payment // 249.62
+  const run = (seqIdx: number, amountPaid: number) =>
+    rescheduleAfterPayment({
+      row: base[seqIdx],
+      amountPaid,
+      monthlyPayment: regular,
+      annualRatePct: 18,
+      firstPaymentDate: first,
+    })
+
+  it('an underpayment only clears what the money covered and lengthens the term', () => {
+    const { paidRow, tail } = run(0, 150)
+    expect(paidRow.interestPart).toBe(base[0].interestPart) // 75.00
+    expect(paidRow.principalPart).toBe(roundMoney(150 - base[0].interestPart))
+    expect(paidRow.payment).toBe(150)
+    expect(paidRow.remainingPrincipal).toBe(roundMoney(5000 - (150 - 75)))
+    // the shortfall is still owed: more rows than the original 23 left
+    expect(tail.length).toBeGreaterThan(23)
+    expect(tail[0].seq).toBe(2)
+    expect(sum(tail, 'principalPart')).toBe(paidRow.remainingPrincipal)
+    expect(tail[tail.length - 1].remainingPrincipal).toBe(0)
+  })
+
+  it('an overpayment clears more principal and shortens the term', () => {
+    const { paidRow, tail } = run(0, 1249.62)
+    expect(paidRow.principalPart).toBe(roundMoney(base[0].principalPart + 1000))
+    expect(tail.length).toBeLessThan(23)
+    expect(sum(tail, 'principalPart')).toBe(paidRow.remainingPrincipal)
+  })
+
+  it('an amount below the interest adds the shortfall to the balance', () => {
+    const { paidRow } = run(0, 50)
+    expect(paidRow.principalPart).toBe(-25)
+    expect(paidRow.remainingPrincipal).toBe(5025)
+  })
+
+  it('an amount above the whole balance closes the debt with no tail', () => {
+    const { paidRow, tail } = run(22, 5000)
+    const opening = roundMoney(base[22].remainingPrincipal + base[22].principalPart)
+    expect(paidRow.principalPart).toBe(opening)
+    expect(paidRow.remainingPrincipal).toBe(0)
+    expect(tail).toEqual([])
+  })
+
+  it('underpaying the last installment appends a new row for what is left', () => {
+    const last = base[23]
+    const { paidRow, tail } = run(23, roundMoney(last.payment - 100))
+    expect(paidRow.remainingPrincipal).toBe(100)
+    expect(tail).toHaveLength(1)
+    expect(tail[0].seq).toBe(25)
+    expect(tail[0].dueDate).toEqual(D(2028, 1, 15))
+  })
+
+  it('keeps the tail on the first payment day of month', () => {
+    const endOfMonth = D(2026, 1, 31)
+    const eom = buildSchedule({ principal: 5000, annualRatePct: 18, termMonths: 24, firstPaymentDate: endOfMonth })
+    const { tail } = rescheduleAfterPayment({
+      row: eom[1], // Feb 28 (clamped)
+      amountPaid: 200,
+      monthlyPayment: regular,
+      annualRatePct: 18,
+      firstPaymentDate: endOfMonth,
+    })
+    expect(tail[0].dueDate).toEqual(D(2026, 3, 31))
+  })
+
+  it('throws when the regular payment can no longer amortize the balance', () => {
+    expect(() =>
+      rescheduleAfterPayment({
+        row: base[0],
+        amountPaid: 1,
+        monthlyPayment: 75.5,
+        annualRatePct: 18,
+        firstPaymentDate: first,
+      })
+    ).toThrow(/never be paid off/)
   })
 })
