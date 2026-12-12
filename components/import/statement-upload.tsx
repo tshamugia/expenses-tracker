@@ -30,6 +30,7 @@ export function StatementUpload() {
   const [preview, setPreview] = useState<StatementPreview | null>(null)
   const [mapping, setMapping] = useState<ColumnMapping | null>(null)
   const [currency, setCurrency] = useState<string>('GEL')
+  const [bank, setBank] = useState<string>('CSV')
   const [isReading, startReading] = useTransition()
   const [isImporting, startImporting] = useTransition()
 
@@ -51,6 +52,7 @@ export function StatementUpload() {
         setPreview(result.data)
         setMapping(result.data.suggestedMapping)
         setCurrency(result.data.defaultCurrency)
+        setBank(result.data.detectedBank ?? 'CSV')
       } else {
         toast.error(t('upload.readFailed'), { description: result.error })
         setFile(null)
@@ -63,7 +65,7 @@ export function StatementUpload() {
     startImporting(async () => {
       const form = new FormData()
       form.set('file', file)
-      form.set('bank', 'CSV')
+      form.set('bank', bank)
       form.set('mapping', JSON.stringify(mapping))
       form.set('currency', currency)
       const result = await importStatement(form)
@@ -83,6 +85,13 @@ export function StatementUpload() {
         toast.error(t('importFailed'), { description: result.error })
       }
     })
+  }
+
+  const selectedPreset = preview?.presets.find((p) => p.id === bank) ?? null
+  const handleBank = (value: string) => {
+    setBank(value)
+    const preset = preview?.presets.find((p) => p.id === value)
+    if (preset?.mapping) setMapping(preset.mapping)
   }
 
   const setColumn = (field: ColumnField, value: string) => {
@@ -136,11 +145,15 @@ export function StatementUpload() {
             <Input
               id="statement-file"
               type="file"
-              accept=".csv,.txt,.tsv,text/csv"
+              accept=".csv,.txt,.tsv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               disabled={isReading}
               onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
             />
             {isReading && <p className="text-sm text-muted-foreground">{t('upload.reading')}</p>}
+            <details className="text-sm text-muted-foreground">
+              <summary className="cursor-pointer">{t('bank.howTo')}</summary>
+              <p className="mt-2">{t('bank.howToText')}</p>
+            </details>
           </div>
         )}
 
@@ -149,6 +162,35 @@ export function StatementUpload() {
             <p className="text-sm text-muted-foreground">
               {t('mapping.rowsFound', { count: preview.rowCount, fileName: preview.fileName })}
             </p>
+
+            <div className="space-y-2">
+              <div className="space-y-1.5 sm:max-w-sm">
+                <Label htmlFor="statement-bank">{t('bank.label')}</Label>
+                <NativeSelect id="statement-bank" value={bank} onChange={(e) => handleBank(e.target.value)}>
+                  <option value="CSV">{t('bank.CSV')}</option>
+                  {preview.presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {t(`bank.${p.id}` as 'bank.TBC')}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              {preview.detectedBank && preview.detectedBank === bank && (
+                <p className="text-sm text-muted-foreground">
+                  {t('bank.detected', { bank: t(`bank.${bank}` as 'bank.TBC') })}
+                </p>
+              )}
+              {selectedPreset && !selectedPreset.mapping && (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  {t('bank.noMatch', { bank: t(`bank.${bank}` as 'bank.TBC') })}
+                </p>
+              )}
+              {selectedPreset && selectedPreset.mapping && !selectedPreset.verified && (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  {t('bank.unverified', { bank: t(`bank.${bank}` as 'bank.TBC') })}
+                </p>
+              )}
+            </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               {columnSelect('date', t('mapping.date'))}

@@ -666,7 +666,7 @@
     "upload": {
       "title": "Upload a file",
       "fileLabel": "Statement file",
-      "fileHint": "A CSV exported from your bank or a spreadsheet, up to 1 MB and 2000 rows.",
+      "fileHint": "A CSV or Excel (XLSX) statement from your bank, up to 1 MB and 2000 rows.",
       "reading": "Reading the file…",
       "readFailed": "Could not read the file"
     },
@@ -756,6 +756,17 @@
       "DUPLICATE": "Duplicate",
       "CONFIRMED": "Imported",
       "IGNORED": "Ignored"
+    },
+    "bank": {
+      "label": "Bank",
+      "CSV": "Other bank — map the columns yourself",
+      "TBC": "TBC Bank",
+      "BOG": "Bank of Georgia",
+      "detected": "Recognised as {bank}.",
+      "unverified": "The {bank} format is set up from the column names we expect and has not been checked against a real {bank} export yet. Check the columns below before importing.",
+      "noMatch": "This file's columns don't match the {bank} format — map them yourself below.",
+      "howTo": "How do I download a statement?",
+      "howToText": "In your bank's internet or mobile banking, open the account or card, choose Statement, pick the period and export it as Excel (XLSX) or CSV. Then upload the file here. (The exact menu names may differ — these steps have not been checked against each bank's app.)"
     }
   }
 }
