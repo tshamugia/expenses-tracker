@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
 import { Loader2, Save, User, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,8 @@ interface ProfileFormProps {
 
 export function ProfileForm({ user }: ProfileFormProps) {
   const router = useRouter()
+  // The header reads the client session; refetch it so it shows the new data
+  const { update: refreshSession } = useSession()
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
     name: user.name || '',
@@ -37,6 +40,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
 
       if (result.success) {
         toast.success('Profile updated successfully')
+        await refreshSession()
         router.refresh()
       } else {
         toast.error(result.error)
@@ -60,6 +64,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
       if (result.success) {
         setFormData((prev) => ({ ...prev, image: '' }))
         toast.success('Avatar deleted successfully')
+        await refreshSession()
         router.refresh()
       } else {
         toast.error(result.error)

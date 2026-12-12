@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,8 @@ type Step = 'idle' | 'enter-email' | 'enter-code'
  */
 export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
   const router = useRouter()
+  // Refetch the client session so the header shows the new address
+  const { update: refreshSession } = useSession()
   const [step, setStep] = useState<Step>('idle')
   const [isLoading, setIsLoading] = useState(false)
   const [newEmail, setNewEmail] = useState('')
@@ -60,6 +63,7 @@ export function ChangeEmailForm({ hasPassword }: ChangeEmailFormProps) {
       if (result.success) {
         toast.success('Email updated')
         reset()
+        await refreshSession()
         router.refresh()
       } else {
         toast.error(result.error)
