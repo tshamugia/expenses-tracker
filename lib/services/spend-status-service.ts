@@ -8,6 +8,7 @@ import { endOfMonth, startOfMonth } from 'date-fns'
 import prisma from '@/lib/db/prisma'
 import {
   getCategorySpendStatus,
+  limitInCurrency,
   sumSpentByCategory,
   type CategorySpendStatus,
 } from '@/lib/services/category-spend'
@@ -20,17 +21,23 @@ export interface CurrencyContext {
   eurRate: Awaited<ReturnType<typeof getMainCurrencyRates>>['eur']
 }
 
+/** The user's default currency (Settings → Currency); GEL when unset. */
+export async function getDefaultCurrency(userId: string): Promise<Currency> {
+  const preference = await prisma.notificationPreference.findUnique({
+    where: { userId },
+    select: { defaultCurrency: true },
+  })
+  return (preference?.defaultCurrency || 'GEL') as Currency
+}
+
 export async function getCurrencyContext(userId: string): Promise<CurrencyContext> {
-  const [preference, rates] = await Promise.all([
-    prisma.notificationPreference.findUnique({
-      where: { userId },
-      select: { defaultCurrency: true },
-    }),
+  const [defaultCurrency, rates] = await Promise.all([
+    getDefaultCurrency(userId),
     getMainCurrencyRates(),
   ])
 
   return {
-    defaultCurrency: (preference?.defaultCurrency || 'GEL') as Currency,
+    defaultCurrency,
     usdRate: rates.usd,
     eurRate: rates.eur,
   }
@@ -46,7 +53,7 @@ export async function computeCategorySpendStatuses(
   const [categories, transactions, context] = await Promise.all([
     prisma.category.findMany({
       where: { userId },
-      select: { id: true, monthlyLimit: true },
+      select: { id: true, monthlyLimit: true, limitCurrency: true },
     }),
     prisma.transaction.findMany({
       where: {
@@ -74,7 +81,14 @@ export async function computeCategorySpendStatuses(
     spentByCategory,
     categories.map((c) => ({
       id: c.id,
-      monthlyLimit: c.monthlyLimit === null ? null : Number(c.monthlyLimit),
+      // Spend is summed in the default currency, so the limit is converted too
+      monthlyLimit: limitInCurrency(
+        c.monthlyLimit === null ? null : Number(c.monthlyLimit),
+        c.limitCurrency,
+        context.defaultCurrency,
+        context.usdRate,
+        context.eurRate
+      ),
     }))
   )
 

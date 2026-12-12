@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CurrencyRate } from '@/lib/services/currency'
-import { getCategorySpendStatus, sumSpentByCategory } from './category-spend'
+import { getCategorySpendStatus, limitInCurrency, sumSpentByCategory } from './category-spend'
 
 const makeRate = (code: string, rate: number): CurrencyRate => ({
   code,
@@ -104,5 +104,30 @@ describe('sumSpentByCategory', () => {
     expect(spent.get('cat-1')).toBe(50)
     expect(spent.get('cat-2')).toBe(80)
     expect(spent.size).toBe(2)
+  })
+})
+
+describe('limitInCurrency', () => {
+  const usdRate = makeRate('USD', 2.7)
+  const eurRate = makeRate('EUR', 3.0)
+
+  it('no limit stays null', () => {
+    expect(limitInCurrency(null, 'USD', 'GEL', usdRate, eurRate)).toBeNull()
+  })
+
+  it('a limit without a currency is already in the target (default) currency', () => {
+    expect(limitInCurrency(500, null, 'USD', usdRate, eurRate)).toBe(500)
+  })
+
+  it('converts a limit set in another currency, rounded to cents', () => {
+    expect(limitInCurrency(500, 'GEL', 'USD', usdRate, eurRate)).toBe(185.19)
+    expect(limitInCurrency(100, 'EUR', 'GEL', usdRate, eurRate)).toBe(300)
+  })
+
+  it('a GEL limit keeps its meaning after the default currency changes to USD', () => {
+    // 500 GEL limit, 200 USD (= 540 GEL) spent → over, not 40% of "500 USD"
+    const limit = limitInCurrency(500, 'GEL', 'USD', usdRate, eurRate)
+    const [status] = getCategorySpendStatus(new Map([['cat-1', 200]]), [{ id: 'cat-1', monthlyLimit: limit }])
+    expect(status.level).toBe('over')
   })
 })

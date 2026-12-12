@@ -3,6 +3,7 @@
  * Pure functions: currency rates are passed in, no DB/network access.
  */
 
+import { roundMoney } from '@/lib/services/amortization'
 import type { CurrencyRate } from '@/lib/services/currency'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
 
@@ -20,6 +21,24 @@ export type CategoryLimitInfo = {
 }
 
 export const WARNING_THRESHOLD = 0.8
+
+/**
+ * A category's monthly limit expressed in `target` currency (rounded to cents).
+ * `limitCurrency` is the currency the limit was set in; null (rows saved before
+ * limits carried a currency) means the user's default currency, i.e. `target`.
+ */
+export function limitInCurrency(
+  limit: number | null,
+  limitCurrency: string | null | undefined,
+  target: Currency,
+  usdRate: CurrencyRate | null,
+  eurRate: CurrencyRate | null
+): number | null {
+  if (limit === null) return null
+  const from = (limitCurrency || target) as Currency
+  if (from === target) return limit
+  return roundMoney(convertCurrency(limit, from, target, usdRate, eurRate))
+}
 
 /**
  * Sum expense amounts per category, converting every amount to the default

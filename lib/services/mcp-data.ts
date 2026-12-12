@@ -43,6 +43,7 @@ import {
   deleteCategoryForUser,
   updateCategoryForUser,
 } from '@/lib/services/category-service'
+import { getDefaultCurrency } from '@/lib/services/spend-status-service'
 import {
   deleteTransactionForUser,
   updateTransactionForUser,
@@ -254,6 +255,8 @@ export interface McpCategoryItem {
   name: string
   kind: string
   monthlyLimit: number | null
+  /** Currency of monthlyLimit (null when there is no limit) */
+  limitCurrency: string | null
   color: string
 }
 
@@ -263,21 +266,28 @@ export function toCategoryItem(c: SerializedCategory): McpCategoryItem {
     name: c.categoryName,
     kind: c.kind,
     monthlyLimit: c.monthlyLimit,
+    limitCurrency: c.monthlyLimit === null ? null : c.limitCurrency,
     color: c.color,
   }
 }
 
 export async function mcpListCategories(userId: string): Promise<McpCategoryItem[]> {
-  const rows = await prisma.category.findMany({
-    where: { userId },
-    orderBy: { categoryName: 'asc' },
-  })
-  return rows.map((c) =>
-    toCategoryItem({
+  const [rows, defaultCurrency] = await Promise.all([
+    prisma.category.findMany({
+      where: { userId },
+      orderBy: { categoryName: 'asc' },
+    }),
+    getDefaultCurrency(userId),
+  ])
+  return rows.map((c) => {
+    const monthlyLimit = c.monthlyLimit === null ? null : Number(c.monthlyLimit)
+    return toCategoryItem({
       ...c,
-      monthlyLimit: c.monthlyLimit === null ? null : Number(c.monthlyLimit),
+      monthlyLimit,
+      // A limit saved without a currency is in the user's default currency
+      limitCurrency: monthlyLimit === null ? null : (c.limitCurrency ?? defaultCurrency),
     })
-  )
+  })
 }
 
 export function mcpListDebts(userId: string, now: Date = new Date()): Promise<DebtsOverview> {
@@ -626,6 +636,7 @@ export interface McpCreateCategoryInput {
   color?: string
   kind?: CategoryKind
   monthlyLimit?: number | null
+  limitCurrency?: string
 }
 
 export async function mcpCreateCategory(
@@ -637,6 +648,7 @@ export async function mcpCreateCategory(
     color: input.color,
     kind: input.kind,
     monthlyLimit: input.monthlyLimit,
+    limitCurrency: input.limitCurrency,
   })
   return outcome.ok ? ok(toCategoryItem(outcome.data)) : outcome
 }

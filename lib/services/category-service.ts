@@ -8,6 +8,7 @@
 
 import prisma from '@/lib/db/prisma'
 import { fail, ok, type Outcome } from '@/lib/services/outcome'
+import { getDefaultCurrency } from '@/lib/services/spend-status-service'
 import type { Category } from '@prisma/client'
 import type {
   CategoryKind,
@@ -21,13 +22,38 @@ export const MAX_CATEGORY_NAME_LENGTH = 50
 export const DEFAULT_CATEGORY_COLOR = '#3b82f6'
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
+const LIMIT_CURRENCIES = ['GEL', 'USD', 'EUR'] as const
 
-/** Convert Prisma Decimal monthlyLimit to number for client components. */
-export function serializeCategory(category: Category): SerializedCategory {
+/**
+ * Convert Prisma Decimal monthlyLimit to number for client components.
+ * `defaultCurrency` fills in the currency of a limit saved before limits
+ * carried one (limitCurrency null = the user's default currency).
+ */
+export function serializeCategory(
+  category: Category,
+  defaultCurrency?: string
+): SerializedCategory {
+  const monthlyLimit = category.monthlyLimit === null ? null : Number(category.monthlyLimit)
   return {
     ...category,
-    monthlyLimit: category.monthlyLimit === null ? null : Number(category.monthlyLimit),
+    monthlyLimit,
+    limitCurrency:
+      monthlyLimit === null ? null : (category.limitCurrency ?? defaultCurrency ?? null),
   }
+}
+
+/**
+ * Currency stored with a limit: the one given, else the user's default.
+ * A cleared limit (null) clears its currency; undefined leaves both as they are.
+ */
+async function resolveLimitCurrency(
+  userId: string,
+  monthlyLimit: number | null | undefined,
+  limitCurrency: string | undefined
+): Promise<string | null | undefined> {
+  if (monthlyLimit === undefined) return limitCurrency
+  if (monthlyLimit === null) return null
+  return limitCurrency ?? (await getDefaultCurrency(userId))
 }
 
 function validateName(raw: string): { name: string } | { error: string } {
@@ -43,6 +69,7 @@ function validateOptionalFields(input: {
   color?: string
   kind?: CategoryKind
   monthlyLimit?: number | null
+  limitCurrency?: string
 }): string | null {
   if (input.color !== undefined && !HEX_COLOR.test(input.color)) {
     return 'Color must be a hex value like #3b82f6'
@@ -56,6 +83,12 @@ function validateOptionalFields(input: {
     (!Number.isFinite(input.monthlyLimit) || input.monthlyLimit <= 0)
   ) {
     return 'Limit must be greater than zero'
+  }
+  if (
+    input.limitCurrency !== undefined &&
+    !(LIMIT_CURRENCIES as readonly string[]).includes(input.limitCurrency)
+  ) {
+    return 'Unsupported currency'
   }
   return null
 }
@@ -75,13 +108,15 @@ export async function createCategoryForUser(
   })
   if (existing) return fail('A category with this name already exists')
 
+  const monthlyLimit = input.monthlyLimit ?? null
   const category = await prisma.category.create({
     data: {
       userId,
       categoryName: named.name,
       color: input.color || DEFAULT_CATEGORY_COLOR,
       kind: input.kind ?? 'VARIABLE',
-      monthlyLimit: input.monthlyLimit ?? null,
+      monthlyLimit,
+      limitCurrency: await resolveLimitCurrency(userId, monthlyLimit, input.limitCurrency),
     },
   })
 
@@ -117,16 +152,35 @@ export async function updateCategoryForUser(
 
   const fieldError = validateOptionalFields(input)
   if (fieldError) return fail(fieldError)
+  if (input.limitCurrency !== undefined && input.monthlyLimit === undefined && existing.monthlyLimit === null) {
+    return fail('Set a limit to give it a currency')
+  }
 
-  const category = await prisma.category.update({
+  const categoryUpdate = prisma.category.update({
     where: { id: categoryId },
     data: {
       categoryName,
       color: input.color,
       kind: input.kind,
       monthlyLimit: input.monthlyLimit,
+      limitCurrency: await resolveLimitCurrency(userId, input.monthlyLimit, input.limitCurrency),
     },
   })
+
+  // Fixed bills reference their category by name: a rename carries them
+  // along, in the same transaction, so they stay in the category.
+  const renamed = categoryName !== undefined && categoryName !== existing.categoryName
+  const category = renamed
+    ? (
+        await prisma.$transaction([
+          categoryUpdate,
+          prisma.expense.updateMany({
+            where: { userId, category: existing.categoryName },
+            data: { category: categoryName },
+          }),
+        ])
+      )[0]
+    : await categoryUpdate
 
   return ok(serializeCategory(category))
 }

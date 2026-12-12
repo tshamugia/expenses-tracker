@@ -103,6 +103,7 @@ vi.mock('@/lib/services/expense-service', () => mockExpenseActions)
 vi.mock('@/lib/services/income-service', () => mockIncome)
 vi.mock('@/lib/services/goal-service', () => mockGoalSvc)
 vi.mock('@/lib/services/category-service', () => mockCategorySvc)
+vi.mock('@/lib/services/spend-status-service', () => ({ getDefaultCurrency: vi.fn().mockResolvedValue('USD') }))
 vi.mock('@/lib/services/transaction-service', () => mockTransactionSvc)
 vi.mock('@/lib/services/debt-service', () => mockDebtSvc)
 vi.mock('@/lib/services/plan-service', () => mockPlanSvc)
@@ -334,16 +335,19 @@ describe('mcpListTransactions', () => {
 describe('mcpListCategories', () => {
   it('returns user categories with numeric limits', async () => {
     mockPrisma.category.findMany.mockResolvedValue([
-      { id: 'c1', categoryName: 'Food', kind: 'VARIABLE', monthlyLimit: decimal(500), color: '#f00' },
-      { id: 'c2', categoryName: 'Rent', kind: 'FIXED', monthlyLimit: null, color: '#0f0' },
+      { id: 'c1', categoryName: 'Food', kind: 'VARIABLE', monthlyLimit: decimal(500), limitCurrency: null, color: '#f00' },
+      { id: 'c2', categoryName: 'Rent', kind: 'FIXED', monthlyLimit: null, limitCurrency: null, color: '#0f0' },
+      { id: 'c3', categoryName: 'Fun', kind: 'VARIABLE', monthlyLimit: decimal(100), limitCurrency: 'EUR', color: '#00f' },
     ])
 
     const rows = await mcpListCategories(USER)
 
     expect(mockPrisma.category.findMany.mock.calls[0][0].where).toEqual({ userId: USER })
     expect(rows).toEqual([
-      { id: 'c1', name: 'Food', kind: 'VARIABLE', monthlyLimit: 500, color: '#f00' },
-      { id: 'c2', name: 'Rent', kind: 'FIXED', monthlyLimit: null, color: '#0f0' },
+      // a limit saved without a currency reads as the user's default currency
+      { id: 'c1', name: 'Food', kind: 'VARIABLE', monthlyLimit: 500, limitCurrency: 'USD', color: '#f00' },
+      { id: 'c2', name: 'Rent', kind: 'FIXED', monthlyLimit: null, limitCurrency: null, color: '#0f0' },
+      { id: 'c3', name: 'Fun', kind: 'VARIABLE', monthlyLimit: 100, limitCurrency: 'EUR', color: '#00f' },
     ])
   })
 })

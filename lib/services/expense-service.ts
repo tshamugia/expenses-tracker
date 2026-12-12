@@ -262,6 +262,7 @@ export const getExpenseCategories = cache(
 import { revalidatePath } from 'next/cache'
 import prisma from '@/lib/db/prisma'
 import { notifyPastOrOverdueExpense } from '@/lib/services/notification-service'
+import { getDefaultCurrency } from '@/lib/services/spend-status-service'
 
 /**
  * Create a new expense
@@ -335,13 +336,16 @@ export async function createExpenseForUser(
       return { success: false, error: PAYMENT_CARD_NOT_FOUND }
     }
 
+    // No currency given → the user's default currency (Settings)
+    const currency = input.currency || (await getDefaultCurrency(userId))
+
     // Business logic: Create expense with Prisma
     const expense = await prisma.expense.create({
       data: {
         userId,
         title: input.title,
         amount: input.amount,
-        currency: input.currency || 'USD',
+        currency,
         description: input.description,
         category: input.category,
         icon: input.icon ?? null,
@@ -378,7 +382,7 @@ export async function createExpenseForUser(
           input.title,
           input.nextDueDate,
           input.amount,
-          input.currency || 'USD',
+          currency,
           payment.id,
           expense.id
         )

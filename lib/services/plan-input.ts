@@ -9,6 +9,7 @@ import { endOfMonth, getDaysInMonth, startOfMonth, subMonths } from 'date-fns'
 import prisma from '@/lib/db/prisma'
 import { computeIncomeForecastForUser } from '@/lib/services/income-forecast-service'
 import { getCurrencyContext } from '@/lib/services/spend-status-service'
+import { limitInCurrency } from '@/lib/services/category-spend'
 import { roundMoney } from '@/lib/services/amortization'
 import { goalRequiredThisMonth, reserveDefaultMonthlyPace } from '@/lib/services/goal-math'
 import { toMonthlyAmount } from '@/lib/services/recurrence-monthly'
@@ -82,7 +83,7 @@ export async function gatherPlanInput(
     }),
     prisma.category.findMany({
       where: { userId },
-      select: { id: true, categoryName: true, kind: true, monthlyLimit: true },
+      select: { id: true, categoryName: true, kind: true, monthlyLimit: true, limitCurrency: true },
     }),
     prisma.transaction.findMany({
       where: {
@@ -126,6 +127,15 @@ export async function gatherPlanInput(
       (spend3mo.get(t.categoryId) ?? 0) + toDefault(Number(t.amount), t.currency)
     )
   }
+  // A limit is stored in the currency it was set in (null = default currency)
+  const limitToDefault = (c: { monthlyLimit: unknown; limitCurrency: string | null }) =>
+    limitInCurrency(
+      c.monthlyLimit === null ? null : Number(c.monthlyLimit),
+      c.limitCurrency,
+      context.defaultCurrency,
+      context.usdRate,
+      context.eurRate
+    )
   const categoryTarget = (id: string, limit: number | null): number => {
     if (limit !== null && limit > 0) return roundMoney(limit)
     return roundMoney((spend3mo.get(id) ?? 0) / 3)
@@ -143,7 +153,7 @@ export async function gatherPlanInput(
   }
   for (const c of categories) {
     if (c.kind !== 'FIXED') continue
-    const amount = categoryTarget(c.id, c.monthlyLimit === null ? null : Number(c.monthlyLimit))
+    const amount = categoryTarget(c.id, limitToDefault(c))
     if (amount <= 0) continue
     mandatoryFixed.push({ label: c.categoryName, amount, refId: c.id })
   }
@@ -152,7 +162,7 @@ export async function gatherPlanInput(
   const variableTargets: PlanInput['variableTargets'] = []
   for (const c of categories) {
     if (c.kind === 'FIXED') continue
-    const amount = categoryTarget(c.id, c.monthlyLimit === null ? null : Number(c.monthlyLimit))
+    const amount = categoryTarget(c.id, limitToDefault(c))
     if (amount <= 0) continue
     variableTargets.push({ categoryId: c.id, label: c.categoryName, amount })
   }
