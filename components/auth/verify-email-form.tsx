@@ -9,10 +9,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { verifyEmailCode, resendVerificationCode } from '@/lib/actions/email-verification-actions'
 
 export function VerifyEmailForm() {
   const router = useRouter()
+  const t = useTranslations('VerifyEmailForm')
   const searchParams = useSearchParams()
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -34,8 +36,8 @@ export function VerifyEmailForm() {
       const result = await verifyEmailCode(email, code)
 
       if (result.success) {
-        toast.success('Email verified!', {
-          description: 'You can now sign in with your account.',
+        toast.success(t('verified'), {
+          description: t('verifiedDescription'),
         })
         router.push('/login')
       } else {
@@ -43,7 +45,7 @@ export function VerifyEmailForm() {
       }
     } catch (error) {
       console.error('Error verifying email:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setIsLoading(false)
     }
@@ -51,7 +53,7 @@ export function VerifyEmailForm() {
 
   const handleResend = async () => {
     if (!email) {
-      toast.error('Enter your email address first')
+      toast.error(t('emailRequired'))
       return
     }
     setIsResending(true)
@@ -60,13 +62,13 @@ export function VerifyEmailForm() {
       const result = await resendVerificationCode(email)
 
       if (result.success) {
-        toast.success('Code sent!', { description: result.data.message })
+        toast.success(t('codeSent'), { description: result.data.message })
       } else {
         toast.error(result.error)
       }
     } catch (error) {
       console.error('Error resending code:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setIsResending(false)
     }
@@ -90,12 +92,10 @@ export function VerifyEmailForm() {
             <MailCheck className="h-8 w-8" />
           </motion.div>
           <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            Verify Your Email
+            {t('title')}
           </CardTitle>
           <CardDescription className="text-base">
-            {email
-              ? `Enter the 6-digit code sent to ${email}`
-              : 'Enter your email and the 6-digit code we sent you'}
+            {email ? t('descriptionWithEmail', { email }) : t('description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -103,12 +103,12 @@ export function VerifyEmailForm() {
             {/* Email Field */}
             <div className="space-y-2">
               <Label htmlFor="email" className="text-sm font-medium">
-                Email Address
+                {t('email')}
               </Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="Enter your email"
+                placeholder={t('emailPlaceholder')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="h-11"
@@ -120,7 +120,7 @@ export function VerifyEmailForm() {
             {/* Code Field */}
             <div className="space-y-2">
               <Label htmlFor="code" className="text-sm font-medium">
-                Verification Code
+                {t('code')}
               </Label>
               <Input
                 id="code"
@@ -133,7 +133,7 @@ export function VerifyEmailForm() {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                Check your email for the 6-digit code
+                {t('codeHint')}
               </p>
             </div>
 
@@ -149,29 +149,29 @@ export function VerifyEmailForm() {
                   className="mr-2 h-5 w-5 border-2 border-white border-t-transparent rounded-full"
                 />
               ) : (
-                'Verify Email'
+                t('submit')
               )}
             </Button>
           </form>
 
           {/* Resend */}
           <div className="text-center text-sm text-muted-foreground">
-            Didn&apos;t get the code?{' '}
+            {t('noCode')}{' '}
             <button
               type="button"
               onClick={handleResend}
               disabled={isResending}
               className="font-medium text-primary hover:underline disabled:opacity-50"
             >
-              {isResending ? 'Sending...' : 'Resend code'}
+              {isResending ? t('sending') : t('resend')}
             </button>
           </div>
 
           {/* Back to login */}
           <div className="text-center text-sm text-muted-foreground">
-            Wrong account?{' '}
+            {t('wrongAccount')}{' '}
             <a href="/login" className="font-medium text-primary hover:underline">
-              Back to sign in
+              {t('backToSignIn')}
             </a>
           </div>
         </CardContent>

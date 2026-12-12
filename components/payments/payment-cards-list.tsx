@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import { CreditCard } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { PaymentCardDisplay } from './payment-card-display'
 import type { PaymentCardListItem } from '@/types/payment-card-types'
 
@@ -28,6 +29,7 @@ const itemVariants = {
 }
 
 function EmptyState() {
+  const t = useTranslations('Payments')
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
@@ -38,10 +40,10 @@ function EmptyState() {
         <CreditCard className="h-16 w-16 text-slate-400 dark:text-slate-500" />
       </div>
       <h3 className="mb-2 text-xl font-bold text-slate-900 dark:text-white">
-        No Payment Cards Yet
+        {t('emptyTitle')}
       </h3>
       <p className="max-w-sm text-slate-600 dark:text-slate-400">
-        Add your first payment card to start tracking which cards are used for your expenses and subscriptions.
+        {t('emptyDescription')}
       </p>
     </motion.div>
   )

@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { formatExpenseDate } from '@/lib/utils/date-helpers'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import type { SerializedCategory } from '@/types/category-types'
 
 interface CategoryTableProps {
@@ -34,6 +35,7 @@ export function CategoryTable({
   onDelete,
   isLoading = false,
 }: CategoryTableProps) {
+  const dateLocale = useDateFnsLocale()
   if (categories.length === 0) {
     return (
       <motion.div
@@ -101,7 +103,7 @@ export function CategoryTable({
               {/* Created Date - Hidden on mobile */}
               <TableCell className="hidden sm:table-cell">
                 <Badge variant="secondary" className="font-normal">
-                  {formatExpenseDate(category.createdAt)}
+                  {formatExpenseDate(category.createdAt, dateLocale)}
                 </Badge>
               </TableCell>
 
