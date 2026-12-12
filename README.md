@@ -52,7 +52,7 @@ A modern expense tracking application built with Next.js 16 that helps you manag
 
 - Node.js 18.x or higher
 - npm/pnpm/yarn/bun
-- Supabase account (database)
+- PostgreSQL 15+ (local: `docker compose -f docker-compose.dev.yml up -d db`)
 - Google Cloud Console account (OAuth)
 - Resend account (optional - for emails)
 
@@ -74,16 +74,16 @@ cp .env.example .env.local
 
 Fill in your `.env.local`:
 
+See `.env.example` for every variable with comments. The minimum for local work:
+
 ```bash
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-key
-DATABASE_URL=your-database-url
-DIRECT_URL=your-direct-url
+# Database (local Postgres from docker-compose.dev.yml)
+DATABASE_URL=postgresql://extracker:extracker@localhost:5433/extracker
+DIRECT_URL=postgresql://extracker:extracker@localhost:5433/extracker
 
 # Auth.js (Generate: openssl rand -base64 32)
 AUTH_SECRET=your-secret-key
+AUTH_URL=http://localhost:3000
 NEXTAUTH_URL=http://localhost:3000
 
 # Google OAuth
@@ -98,11 +98,11 @@ EMAIL_FROM="ExtraTracker <noreply@your-verified-domain.com>"
 CRON_SECRET=your-cron-secret
 ```
 
-**3. Set up Supabase**
+**3. Start the database**
 
-1. Create project at [supabase.com](https://supabase.com)
-2. Get connection strings from Settings → Database
-3. Add to `.env.local`
+```bash
+docker compose -f docker-compose.dev.yml up -d db
+```
 
 **4. Set up Google OAuth**
 
@@ -116,8 +116,8 @@ CRON_SECRET=your-cron-secret
 
 ```bash
 npm run prisma:generate
-npm run prisma:push
-npm run prisma:seed  # Optional: demo data
+npm run db:migrate       # apply all migrations (prisma migrate deploy)
+npm run prisma:seed      # Optional: demo data
 ```
 
 **6. Run the app**
@@ -136,11 +136,13 @@ Open [http://localhost:3000](http://localhost:3000)
 npm run dev              # Start development server
 npm run build            # Build for production
 npm run start            # Start production server
-npm run lint             # Run ESLint
+npm run lint             # Run ESLint (CI fails on any error or warning)
+npm run test             # Run the Vitest suite
 
 # Database
 npm run prisma:generate  # Generate Prisma Client
-npm run prisma:push      # Push schema to database
+npm run db:migrate:dev   # Create/apply a migration locally (schema changes)
+npm run db:migrate       # Apply existing migrations
 npm run prisma:studio    # Open database GUI
 npm run prisma:seed      # Seed demo data
 ```
@@ -151,9 +153,6 @@ npm run prisma:seed      # Seed demo data
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Supabase anonymous key |
-| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Supabase service role key |
 | `DATABASE_URL` | ✅ | PostgreSQL connection URL (pooling) |
 | `DIRECT_URL` | ✅ | PostgreSQL direct connection URL |
 | `AUTH_SECRET` | ✅ | Auth.js secret (generate with openssl) |
@@ -209,7 +208,7 @@ ExtraTracker works on any platform supporting Next.js:
 
 **Important:**
 - Set all environment variables
-- Run `npm run prisma:push` for database
+- Apply migrations with `prisma migrate deploy` (never `db push`)
 - Update `NEXTAUTH_URL` to production URL
 - Update Google OAuth redirect URIs
 
@@ -231,7 +230,7 @@ list of jobs: [docs/cron.md](docs/cron.md).
 ## 🏗️ Tech Stack
 
 - **Framework:** Next.js 16 (App Router, React 19)
-- **Database:** Supabase PostgreSQL + Prisma ORM
+- **Database:** PostgreSQL (Railway in production) + Prisma ORM with versioned migrations
 - **Auth:** Auth.js 5 (Google OAuth + Credentials)
 - **UI:** Tailwind CSS + Shadcn/UI + Framer Motion
 - **Email:** Resend
@@ -328,7 +327,7 @@ Built with amazing open-source tools:
 - [Shadcn/UI](https://ui.shadcn.com/) - Component Library
 - [Auth.js](https://authjs.dev/) - Authentication
 - [Prisma](https://www.prisma.io/) - Database ORM
-- [Supabase](https://supabase.com/) - PostgreSQL Database
+- [PostgreSQL](https://www.postgresql.org/) - Database
 - [Resend](https://resend.com/) - Email Service
 
 ---
