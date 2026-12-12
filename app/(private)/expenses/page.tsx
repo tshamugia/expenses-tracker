@@ -11,6 +11,7 @@ import { ExpensesTabs } from '@/components/expenses/expenses-tabs'
 import { TransactionList } from '@/components/transactions/transaction-list'
 import { ExpensesClient } from './expenses-client'
 import { getAuthUserId } from '@/lib/auth/get-session'
+import { getTranslations } from 'next-intl/server'
 
 // Server Component - fetches data from Prisma via business logic layer
 export default async function ExpensesPage({
@@ -34,7 +35,8 @@ export default async function ExpensesPage({
     ])
 
   const expenses = result.success && result.data ? result.data : []
-  const error = result.success ? null : result.error || 'Failed to load expenses'
+  const t = await getTranslations('Expenses.toasts')
+  const error = result.success ? null : result.error || t('loadFailed')
   const defaultCurrency = settingsResult.success && settingsResult.data
     ? settingsResult.data.defaultCurrency
     : 'GEL'

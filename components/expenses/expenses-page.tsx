@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useTranslations } from 'next-intl'
 import { ExpenseCard } from './expense-card'
 import { ExpenseRow } from './expense-row'
 import { ExpenseForm, type ExpenseFormData } from './expense-form'
@@ -20,6 +21,9 @@ import type { ExpenseListItem } from '@/types/expense-types'
 import type { SerializedCategory } from '@/types/category-types'
 import type { Currency } from '@/types/settings-types'
 import { convertCurrency, getCurrencySymbol } from '@/lib/utils/currency-conversion'
+
+/** Category filter value for "all categories" (not a valid category name). */
+const ALL_CATEGORIES = '__all__'
 
 interface ExpensesPageProps {
   initialExpenses?: ExpenseListItem[]
@@ -50,10 +54,11 @@ export function ExpensesPage({
   defaultCurrency,
   currencyRates,
 }: ExpensesPageProps) {
+  const t = useTranslations('Expenses')
   // Use prop directly - state is managed by Zustand store in parent
   const expenses = initialExpenses
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('All Categories')
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES)
   const [selectedStatus, setSelectedStatus] = useState('all')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState<ExpenseListItem | null>(null)
@@ -83,7 +88,7 @@ export function ExpensesPage({
         .includes(searchQuery.toLowerCase())
 
       const matchesCategory =
-        selectedCategory === 'All Categories' ||
+        selectedCategory === ALL_CATEGORIES ||
         expense.category === selectedCategory
 
       const matchesStatus =
@@ -239,10 +244,10 @@ export function ExpensesPage({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">
-              Expenses
+              {t('page.title')}
             </h1>
             <p className="mt-2 text-slate-600 dark:text-slate-400">
-              Manage and track all your expenses
+              {t('page.subtitle')}
             </p>
           </div>
 
@@ -256,32 +261,32 @@ export function ExpensesPage({
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-white shadow-lg hover:bg-blue-700 transition-colors sm:w-auto sm:py-2"
           >
             <Plus className="h-5 w-5" />
-            Add Expense
+            {t('page.add')}
           </motion.button>
         </div>
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <StatCard
-            label="Total"
+            label={t('page.statTotal')}
             value={`${getCurrencySymbol(defaultCurrency)}${stats.total.toFixed(2)}`}
             color="blue"
             delay={0}
           />
           <StatCard
-            label="Paid"
+            label={t('status.paid')}
             value={`${getCurrencySymbol(defaultCurrency)}${stats.paid.toFixed(2)}`}
             color="green"
             delay={0.1}
           />
           <StatCard
-            label="Pending"
+            label={t('status.pending')}
             value={`${getCurrencySymbol(defaultCurrency)}${stats.pending.toFixed(2)}`}
             color="yellow"
             delay={0.2}
           />
           <StatCard
-            label="Overdue"
+            label={t('status.overdue')}
             value={`${getCurrencySymbol(defaultCurrency)}${stats.overdue.toFixed(2)}`}
             color="red"
             delay={0.3}
@@ -300,7 +305,7 @@ export function ExpensesPage({
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
-            placeholder="Search expenses..."
+            placeholder={t('page.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
@@ -313,7 +318,7 @@ export function ExpensesPage({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="All Categories">All Categories</SelectItem>
+            <SelectItem value={ALL_CATEGORIES}>{t('page.allCategories')}</SelectItem>
             {categories.map((cat) => (
               <SelectItem key={cat.id} value={cat.categoryName}>
                 {cat.categoryName}
@@ -321,7 +326,7 @@ export function ExpensesPage({
             ))}
             {categories.length === 0 && (
               <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                No categories yet
+                {t('page.noCategories')}
               </div>
             )}
           </SelectContent>
@@ -333,10 +338,10 @@ export function ExpensesPage({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="overdue">Overdue</SelectItem>
+            <SelectItem value="all">{t('page.allStatuses')}</SelectItem>
+            <SelectItem value="paid">{t('status.paid')}</SelectItem>
+            <SelectItem value="pending">{t('status.pending')}</SelectItem>
+            <SelectItem value="overdue">{t('status.overdue')}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -346,7 +351,7 @@ export function ExpensesPage({
             type="button"
             onClick={() => handleViewModeChange('cards')}
             aria-pressed={viewMode === 'cards'}
-            title="Card view"
+            title={t('page.cardView')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               viewMode === 'cards'
                 ? 'bg-blue-600 text-white shadow-sm'
@@ -354,13 +359,13 @@ export function ExpensesPage({
             }`}
           >
             <LayoutGrid className="h-4 w-4" />
-            <span className="hidden sm:inline">Cards</span>
+            <span className="hidden sm:inline">{t('page.cards')}</span>
           </button>
           <button
             type="button"
             onClick={() => handleViewModeChange('list')}
             aria-pressed={viewMode === 'list'}
-            title="List view"
+            title={t('page.listView')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               viewMode === 'list'
                 ? 'bg-blue-600 text-white shadow-sm'
@@ -368,7 +373,7 @@ export function ExpensesPage({
             }`}
           >
             <List className="h-4 w-4" />
-            <span className="hidden sm:inline">List</span>
+            <span className="hidden sm:inline">{t('page.list')}</span>
           </button>
         </div>
       </motion.div>
@@ -389,12 +394,10 @@ export function ExpensesPage({
               className="rounded-lg border-2 border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-600 dark:bg-slate-800"
             >
               <p className="text-lg font-medium text-slate-900 dark:text-white">
-                No expenses found
+                {t('page.emptyTitle')}
               </p>
               <p className="mt-2 text-slate-600 dark:text-slate-400">
-                {expenses.length === 0
-                  ? "Create your first expense to get started."
-                  : "Try adjusting your filters or search query."}
+                {expenses.length === 0 ? t('page.emptyFirst') : t('page.emptyFiltered')}
               </p>
               {expenses.length === 0 && (
                 <motion.button
@@ -407,7 +410,7 @@ export function ExpensesPage({
                   className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 transition-colors"
                 >
                   <Plus className="h-4 w-4" />
-                  Create First Expense
+                  {t('page.createFirst')}
                 </motion.button>
               )}
             </motion.div>
@@ -463,8 +466,8 @@ export function ExpensesPage({
         isOpen={deleteExpenseId !== null}
         onConfirm={handleDeleteExpense}
         onCancel={() => setDeleteExpenseId(null)}
-        title="Delete Expense?"
-        description="This expense will be permanently deleted. This action cannot be undone."
+        title={t('delete.title')}
+        description={t('delete.description')}
         isLoading={isDeleting}
       />
 

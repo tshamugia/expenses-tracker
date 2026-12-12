@@ -6,6 +6,7 @@
  */
 
 import { useState, useTransition } from 'react'
+import { useTranslations } from 'next-intl'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import {
@@ -24,25 +25,16 @@ interface CurrencySettingsProps {
   settings: UserSettings
 }
 
-const currencyInfo: Record<Currency, { label: string; symbol: string; icon: typeof DollarSign }> = {
-  GEL: {
-    label: 'Georgian Lari (₾)',
-    symbol: '₾',
-    icon: Coins,
-  },
-  USD: {
-    label: 'US Dollar ($)',
-    symbol: '$',
-    icon: DollarSign,
-  },
-  EUR: {
-    label: 'Euro (€)',
-    symbol: '€',
-    icon: Euro,
-  },
+// Labels live in messages (CurrencySettings.currencies.<code>)
+const currencyInfo: Record<Currency, { symbol: string; icon: typeof DollarSign }> = {
+  GEL: { symbol: '₾', icon: Coins },
+  USD: { symbol: '$', icon: DollarSign },
+  EUR: { symbol: '€', icon: Euro },
 }
 
 export function CurrencySettings({ settings }: CurrencySettingsProps) {
+  const t = useTranslations('CurrencySettings')
+  const label = (code: Currency) => t(`currencies.${code}`)
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency)
   const [isPending, startTransition] = useTransition()
 
@@ -55,11 +47,11 @@ export function CurrencySettings({ settings }: CurrencySettingsProps) {
       })
 
       if (result.success) {
-        toast.success('Currency updated successfully', {
-          description: `Default currency set to ${currencyInfo[newCurrency].label}`,
+        toast.success(t('updated'), {
+          description: t('updatedDescription', { currency: label(newCurrency) }),
         })
       } else {
-        toast.error('Failed to update currency', {
+        toast.error(t('updateFailed'), {
           description: result.error,
         })
         // Revert on error
@@ -75,31 +67,29 @@ export function CurrencySettings({ settings }: CurrencySettingsProps) {
       <CardHeader>
         <div className="flex items-center gap-2">
           <CurrentIcon className="h-5 w-5 text-primary" />
-          <CardTitle>Currency Preference</CardTitle>
+          <CardTitle>{t('title')}</CardTitle>
         </div>
-        <CardDescription>
-          Set your default currency for displaying expenses and statistics
-        </CardDescription>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="currency">Default Currency</Label>
+          <Label htmlFor="currency">{t('label')}</Label>
           <Select
             value={currency}
             onValueChange={handleCurrencyChange}
             disabled={isPending}
           >
             <SelectTrigger id="currency" className="w-full">
-              <SelectValue placeholder="Select currency" />
+              <SelectValue placeholder={t('placeholder')} />
             </SelectTrigger>
             <SelectContent>
-              {Object.entries(currencyInfo).map(([key, info]) => {
-                const Icon = info.icon
+              {(Object.keys(currencyInfo) as Currency[]).map((key) => {
+                const Icon = currencyInfo[key].icon
                 return (
                   <SelectItem key={key} value={key}>
                     <div className="flex items-center gap-2">
                       <Icon className="h-4 w-4" />
-                      <span>{info.label}</span>
+                      <span>{label(key)}</span>
                     </div>
                   </SelectItem>
                 )
@@ -107,7 +97,7 @@ export function CurrencySettings({ settings }: CurrencySettingsProps) {
             </SelectContent>
           </Select>
           <p className="text-sm text-muted-foreground">
-            Your expenses will automatically convert to {currencyInfo[currency].label} for display
+            {t('hint', { currency: label(currency) })}
           </p>
         </div>
       </CardContent>

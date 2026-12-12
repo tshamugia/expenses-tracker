@@ -2,6 +2,7 @@
 
 import { motion, AnimatePresence } from 'framer-motion'
 import { AlertTriangle } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { modalBackdrop } from '@/lib/animations/variants'
 
 interface DeleteConfirmationProps {
@@ -17,10 +18,11 @@ export function DeleteConfirmation({
   isOpen,
   onConfirm,
   onCancel,
-  title = 'Delete Expense?',
-  description = 'This action cannot be undone. The expense and all associated payments will be permanently deleted.',
+  title,
+  description,
   isLoading = false,
 }: DeleteConfirmationProps) {
+  const t = useTranslations('Expenses.delete')
   const handleConfirm = async () => {
     await onConfirm()
   }
@@ -83,10 +85,10 @@ export function DeleteConfirmation({
                 className="text-center"
               >
                 <h3 className="mb-3 text-xl font-bold text-slate-900 dark:text-white">
-                  {title}
+                  {title ?? t('title')}
                 </h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {description}
+                  {description ?? t('defaultDescription')}
                 </p>
               </motion.div>
 
@@ -103,7 +105,7 @@ export function DeleteConfirmation({
                   disabled={isLoading}
                   className="flex-1 rounded-lg border-2 border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 px-4 py-2.5 font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
                 <motion.button
                   onClick={handleConfirm}
@@ -112,7 +114,7 @@ export function DeleteConfirmation({
                   whileTap={{ scale: 0.98 }}
                   className="flex-1 rounded-lg bg-gradient-to-r from-red-600 to-red-500 px-4 py-2.5 font-semibold text-white shadow-lg hover:shadow-xl hover:from-red-700 hover:to-red-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isLoading ? 'Deleting...' : 'Delete'}
+                  {isLoading ? t('deleting') : t('confirm')}
                 </motion.button>
               </motion.div>
             </motion.div>

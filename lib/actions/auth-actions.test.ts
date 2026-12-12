@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockAuth, mockSignIn, mockPrisma } = vi.hoisted(() => ({
+const { mockAuth, mockSignIn, mockPrisma, mockGetLocale } = vi.hoisted(() => ({
+  mockGetLocale: vi.fn(),
   mockAuth: vi.fn(),
   mockSignIn: vi.fn(),
   mockPrisma: {
@@ -13,6 +14,7 @@ const { mockAuth, mockSignIn, mockPrisma } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/auth', () => ({ auth: mockAuth, signIn: mockSignIn }))
+vi.mock('next-intl/server', () => ({ getLocale: mockGetLocale }))
 vi.mock('next-auth', () => {
   class AuthError extends Error {}
   class CredentialsSignin extends AuthError {
@@ -30,6 +32,7 @@ vi.mock('@/lib/utils/rate-limit', () => ({
 }))
 
 import { CredentialsSignin } from 'next-auth'
+import ka from '@/messages/ka.json'
 import { EmailNotVerifiedError, LoginRateLimitedError } from '@/lib/auth/verify-credentials'
 import { checkRateLimit } from '@/lib/utils/rate-limit'
 import { setUserPassword, signInWithCredentials } from './auth-actions'
@@ -39,6 +42,7 @@ const GOOD = 'Str0ngPassword'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockGetLocale.mockRejectedValue(new Error('No request scope'))
   mockAuth.mockResolvedValue({ user: { id: ME } })
   mockPrisma.user.findUnique.mockResolvedValue({
     email: 'me@example.com',
@@ -133,5 +137,16 @@ describe('signInWithCredentials', () => {
   it('does not leak unexpected errors', async () => {
     mockSignIn.mockRejectedValue(new Error('db down'))
     expect(await signInWithCredentials('a@example.com', GOOD)).toEqual({ success: false, error: 'Failed to sign in' })
+  })
+})
+
+describe('error messages follow the request locale', () => {
+  it('returns the sign-in error in Georgian for a ka request', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+    mockSignIn.mockRejectedValue(new CredentialsSignin())
+    expect(await signInWithCredentials('a@example.com', GOOD)).toEqual({
+      success: false,
+      error: ka.ActionMessages.invalidCredentials,
+    })
   })
 })

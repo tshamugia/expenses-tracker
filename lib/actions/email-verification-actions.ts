@@ -1,6 +1,7 @@
 'use server'
 
 import prisma from '@/lib/db/prisma'
+import { actionFailure, actionMessage } from '@/i18n/action-messages'
 import { sendVerificationEmail } from '@/lib/services/email'
 import { generateSixDigitCode } from '@/lib/utils/token'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
@@ -31,7 +32,7 @@ export async function verifyEmailCode(
       RATE_LIMIT_VERIFY.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
+      return await actionFailure('tooManyAttempts')
     }
 
     const token = await prisma.emailVerificationToken.findFirst({
@@ -46,7 +47,7 @@ export async function verifyEmailCode(
     })
 
     if (!token) {
-      return { success: false, error: 'Invalid or expired code' }
+      return await actionFailure('invalidCode')
     }
 
     // Mark the user verified and consume the token
@@ -65,7 +66,7 @@ export async function verifyEmailCode(
     console.error('Error verifying email code:', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to verify email',
+      error: await actionMessage('verifyEmailFailed'),
     }
   }
 }
@@ -77,7 +78,7 @@ export async function verifyEmailCode(
 export async function resendVerificationCode(
   email: string
 ): Promise<ActionResult<{ message: string }>> {
-  const genericMessage = 'If your account needs verification, a new code has been sent.'
+  const genericMessage = await actionMessage('verificationCodeResent')
 
   try {
     // Rate limit resends per IP + email
@@ -88,7 +89,7 @@ export async function resendVerificationCode(
       RATE_LIMIT_VERIFY.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
+      return await actionFailure('tooManyAttempts')
     }
 
     const user = await prisma.user.findUnique({
@@ -121,6 +122,6 @@ export async function resendVerificationCode(
     return { success: true, data: { message: genericMessage } }
   } catch (error) {
     console.error('Error resending verification code:', error)
-    return { success: false, error: 'Failed to resend verification code' }
+    return await actionFailure('resendFailed')
   }
 }

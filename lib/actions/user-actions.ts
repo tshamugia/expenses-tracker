@@ -20,6 +20,7 @@ import { RATE_LIMIT_CHANGE_PASSWORD } from '@/lib/constants/app-config'
 import { applyPasswordChange } from '@/lib/services/account-security'
 import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
 import { getServerTranslator } from '@/i18n/server-translator'
+import { actionFailure, actionMessage } from '@/i18n/action-messages'
 import { validateAvatarDataUrl } from '@/lib/utils/avatar'
 import type {
   UserProfile,
@@ -61,10 +62,7 @@ export async function getUserProfile(): Promise<ActionResult<UserProfile>> {
     })
 
     if (!user) {
-      return {
-        success: false,
-        error: 'User not found',
-      }
+      return await actionFailure('userNotFound')
     }
 
     return {
@@ -81,10 +79,7 @@ export async function getUserProfile(): Promise<ActionResult<UserProfile>> {
     }
   } catch (error) {
     console.error('Error in getUserProfile:', error)
-    return {
-      success: false,
-      error: 'Failed to load user profile',
-    }
+    return await actionFailure('profileLoadFailed')
   }
 }
 
@@ -162,10 +157,7 @@ export async function updateUserProfile(
     }
   } catch (error) {
     console.error('Error in updateUserProfile:', error)
-    return {
-      success: false,
-      error: 'Failed to update profile',
-    }
+    return await actionFailure('profileUpdateFailed')
   }
 }
 
@@ -186,21 +178,18 @@ export async function setPassword(
       RATE_LIMIT_CHANGE_PASSWORD.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
+      return await actionFailure('tooManyAttempts')
     }
 
     // Validate new password
     const validation = validatePassword(input.newPassword)
     if (!validation.isValid) {
-      return { success: false, error: validation.error! }
+      return await actionFailure(validation.code!, validation.values)
     }
 
     // Validate confirm password
     if (input.newPassword !== input.confirmPassword) {
-      return {
-        success: false,
-        error: 'Passwords do not match',
-      }
+      return await actionFailure('passwordsMismatch')
     }
 
     // Get user with current password
@@ -210,10 +199,7 @@ export async function setPassword(
     })
 
     if (!user) {
-      return {
-        success: false,
-        error: 'User not found',
-      }
+      return await actionFailure('userNotFound')
     }
 
     // If user already has a password, verify current password
@@ -222,16 +208,10 @@ export async function setPassword(
       const isValidPassword = await compare(input.currentPassword, user.password)
 
       if (!isValidPassword) {
-        return {
-          success: false,
-          error: 'Current password is incorrect',
-        }
+        return await actionFailure('wrongCurrentPassword')
       }
     } else if (user.password && !input.currentPassword) {
-      return {
-        success: false,
-        error: 'Current password is required',
-      }
+      return await actionFailure('currentPasswordRequired')
     }
 
     // Hash new password
@@ -250,15 +230,12 @@ export async function setPassword(
     return {
       success: true,
       data: {
-        message: user.password ? 'Password changed successfully' : 'Password set successfully',
+        message: await actionMessage(user.password ? 'passwordChanged' : 'passwordSet'),
       },
     }
   } catch (error) {
     console.error('Error in setPassword:', error)
-    return {
-      success: false,
-      error: 'Failed to set password',
-    }
+    return await actionFailure('setPasswordFailed')
   }
 }
 
@@ -309,10 +286,7 @@ export async function getUserStats(): Promise<ActionResult<UserStats>> {
     }
   } catch (error) {
     console.error('Error in getUserStats:', error)
-    return {
-      success: false,
-      error: 'Failed to load user statistics',
-    }
+    return await actionFailure('statsLoadFailed')
   }
 }
 
@@ -357,9 +331,6 @@ export async function deleteUserAvatar(): Promise<ActionResult<UserProfile>> {
     }
   } catch (error) {
     console.error('Error in deleteUserAvatar:', error)
-    return {
-      success: false,
-      error: 'Failed to delete avatar',
-    }
+    return await actionFailure('avatarDeleteFailed')
   }
 }

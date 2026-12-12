@@ -11,6 +11,7 @@ import { ExpenseIcon } from './expense-icons'
 import { formatCurrency } from '@/lib/utils/currency-helpers'
 import { convertCurrency } from '@/lib/utils/currency-conversion'
 import { formatExpenseDate } from '@/lib/utils/date-helpers'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import {
   expenseItemEntry,
   deleteButtonHover,
@@ -32,18 +33,19 @@ interface ExpenseCardProps {
   }
 }
 
-function getStatusBadge(expense: ExpenseListItem) {
+function StatusBadge({ expense }: { expense: ExpenseListItem }) {
+  const t = useTranslations('Expenses.status')
   if (expense.isPaid) {
     return (
       <Badge variant="default" className="bg-green-600">
-        Paid
+        {t('paid')}
       </Badge>
     )
   }
   if (expense.isOverdue) {
-    return <Badge variant="destructive">Overdue</Badge>
+    return <Badge variant="destructive">{t('overdue')}</Badge>
   }
-  return <Badge variant="secondary">Pending</Badge>
+  return <Badge variant="secondary">{t('pending')}</Badge>
 }
 
 export function ExpenseCard({
@@ -56,6 +58,8 @@ export function ExpenseCard({
   currencyRates,
 }: ExpenseCardProps) {
   const t = useTranslations('FixedExpenses')
+  const te = useTranslations('Expenses.item')
+  const dateLocale = useDateFnsLocale()
   const canSkip = expense.isRecurring && !expense.isPaid && !!onSkip
   // Format currency - show original currency first, then conversion
   const expenseCurrency = (expense.currency || 'GEL') as Currency
@@ -100,14 +104,14 @@ export function ExpenseCard({
                 <h3 className="min-w-0 truncate font-semibold text-slate-900 dark:text-white">
                   {expense.title}
                 </h3>
-                <div className="shrink-0">{getStatusBadge(expense)}</div>
+                <div className="shrink-0"><StatusBadge expense={expense} /></div>
               </div>
 
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
                 {expense.category && <span className="truncate">{expense.category}</span>}
                 {expense.isRecurring && (
                   <Badge variant="outline" className="text-xs">
-                    Recurring
+                    {te('recurring')}
                   </Badge>
                 )}
                 {(expense.dueCount ?? 0) > 1 && (
@@ -135,7 +139,7 @@ export function ExpenseCard({
           {(expense.nextDueDate || expense.paymentCard) && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               {expense.nextDueDate && (
-                <span>Due {formatExpenseDate(expense.nextDueDate)}</span>
+                <span>{te('due', { date: formatExpenseDate(expense.nextDueDate, dateLocale) })}</span>
               )}
               {expense.paymentCard && (
                 <span className="inline-flex items-center gap-1">
@@ -157,10 +161,10 @@ export function ExpenseCard({
                   whileTap={{ scale: 0.97 }}
                   onClick={() => onMarkPaid(expense.id)}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-green-100 px-2.5 py-2 text-sm font-medium text-green-700 hover:bg-green-200 transition-colors dark:bg-green-900/20 dark:text-green-400"
-                  title="Mark as paid"
+                  title={te('markPaid')}
                 >
                   <CheckCircle className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Paid</span>
+                  <span className="truncate">{te('paidButton')}</span>
                 </motion.button>
               )}
 
@@ -184,10 +188,10 @@ export function ExpenseCard({
                   whileTap="whileTap"
                   onClick={() => onEdit(expense)}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-100 px-2.5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-200 transition-colors dark:bg-blue-900/20 dark:text-blue-400"
-                  title="Edit expense"
+                  title={te('edit')}
                 >
                   <Edit2 className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Edit</span>
+                  <span className="truncate">{te('editButton')}</span>
                 </motion.button>
               )}
 
@@ -198,10 +202,10 @@ export function ExpenseCard({
                   whileTap="whileTap"
                   onClick={() => onDelete(expense.id)}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-red-100 px-2.5 py-2 text-sm font-medium text-red-700 hover:bg-red-200 transition-colors dark:bg-red-900/20 dark:text-red-400"
-                  title="Delete expense"
+                  title={te('delete')}
                 >
                   <Trash2 className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Delete</span>
+                  <span className="truncate">{te('deleteButton')}</span>
                 </motion.button>
               )}
             </div>

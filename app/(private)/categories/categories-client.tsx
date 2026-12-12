@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import { useTranslations } from 'next-intl'
 import { CategoryTable } from '@/components/categories/category-table'
 import { CategoryForm, type CategoryFormData } from '@/components/categories/category-form'
 import { DeleteConfirmation } from '@/components/expenses/delete-confirmation'
@@ -27,6 +28,7 @@ interface CategoriesClientProps {
 }
 
 export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
+  const t = useTranslations('Categories')
   const [categories, setCategories] = useState<SerializedCategory[]>(initialCategories)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<SerializedCategory | null>(null)
@@ -45,13 +47,13 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
       if (result.success && result.data) {
         setCategories((prev) => [result.data!, ...prev])
         setIsFormOpen(false)
-        toast.success('Category created successfully!')
+        toast.success(t('created'))
       } else {
-        toast.error(result.error || 'Failed to create category')
+        toast.error(result.error || t('createFailed'))
       }
     } catch (error) {
       console.error('Error creating category:', error)
-      toast.error('Failed to create category')
+      toast.error(t('createFailed'))
     } finally {
       setIsSubmitting(false)
     }
@@ -78,13 +80,13 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
         )
         setIsFormOpen(false)
         setEditingCategory(null)
-        toast.success('Category updated successfully!')
+        toast.success(t('updated'))
       } else {
-        toast.error(result.error || 'Failed to update category')
+        toast.error(result.error || t('updateFailed'))
       }
     } catch (error) {
       console.error('Error updating category:', error)
-      toast.error('Failed to update category')
+      toast.error(t('updateFailed'))
     } finally {
       setIsSubmitting(false)
     }
@@ -104,13 +106,13 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
       if (result.success) {
         setCategories((prev) => prev.filter((cat) => cat.id !== deleteCategoryId))
         setDeleteCategoryId(null)
-        toast.success('Category deleted successfully!')
+        toast.success(t('deleted'))
       } else {
-        toast.error(result.error || 'Failed to delete category')
+        toast.error(result.error || t('deleteFailed'))
       }
     } catch (error) {
       console.error('Error deleting category:', error)
-      toast.error('Failed to delete category')
+      toast.error(t('deleteFailed'))
     } finally {
       setIsDeleting(false)
     }
@@ -126,11 +128,8 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
         className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
       >
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Categories</h1>
-          <p className="text-muted-foreground mt-2 text-sm sm:text-base">
-            Manage your expense categories. Create custom categories with colors to organize
-            your expenses.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
+          <p className="text-muted-foreground mt-2 text-sm sm:text-base">{t('subtitle')}</p>
         </div>
         <Button
           onClick={() => {
@@ -140,7 +139,7 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
           className="w-full shadow-lg sm:w-auto"
         >
           <Plus className="mr-2 h-4 w-4" />
-          Add Category
+          {t('add')}
         </Button>
       </motion.div>
 
@@ -153,7 +152,7 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
       >
         <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
-            Total Categories
+            {t('total')}
           </p>
           <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">
             {categories.length}
@@ -191,8 +190,8 @@ export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
         isOpen={deleteCategoryId !== null}
         onConfirm={handleDeleteCategory}
         onCancel={() => setDeleteCategoryId(null)}
-        title="Delete Category?"
-        description="This category will be permanently deleted. Note: You cannot delete categories that are currently used by expenses."
+        title={t('deleteTitle')}
+        description={t('deleteDescription')}
         isLoading={isDeleting}
       />
     </div>

@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { getTranslations } from 'next-intl/server'
+import { getLocale, getTranslations } from 'next-intl/server'
 import { formatDistanceToNow, format } from 'date-fns'
 import {
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { getNotificationById } from '@/lib/actions/notification-actions'
 import { getDateFnsLocale } from '@/i18n/date-locale-server'
+import { toIntlLocale } from '@/i18n/config'
 import { MarkNotificationRead } from '@/components/notifications/mark-notification-read'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -87,6 +88,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
 
   const notification = result.data
   const dateLocale = await getDateFnsLocale()
+  const intlLocale = toIntlLocale(await getLocale())
 
   const Icon = notificationIcons[notification.type as NotificationType]
   const colors = notificationColors[notification.type as NotificationType]
@@ -210,7 +212,7 @@ async function NotificationDetailContent({ id }: { id: string }) {
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">{t('amount')}</span>
                     <span className="text-sm font-semibold">
-                      {new Intl.NumberFormat('en-US', {
+                      {new Intl.NumberFormat(intlLocale, {
                         style: 'currency',
                         currency: 'GEL',
                       }).format(metadata.amount)}

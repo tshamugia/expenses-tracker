@@ -54,5 +54,8 @@ export type CardBrand = 'Visa' | 'Mastercard' | 'Amex' | 'Discover' | 'Unknown'
 export interface CardValidationResult {
   isValid: boolean
   brand: CardBrand
+  /** English message (MCP tools, logs). */
   error?: string
+  /** ActionMessages key for the UI. */
+  code?: 'cardNumberRequired' | 'cardNumberLength' | 'cardNumberInvalid'
 }

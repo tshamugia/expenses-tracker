@@ -28,6 +28,8 @@ export interface UpdateSettingsInput {
 }
 
 export interface SubscriptionPlanInfo {
+  /** Stable plan id (the name is translated). */
+  key: 'starter' | 'pro' | 'business'
   name: string
   price: string
   period?: string

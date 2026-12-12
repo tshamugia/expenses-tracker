@@ -7,6 +7,7 @@
 
 import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
+import { actionFailure } from '@/i18n/action-messages'
 import type { ActionResult } from '@/types/settings-types'
 
 export interface PushSubscriptionInput {
@@ -25,12 +26,12 @@ export async function subscribeToPush(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     const userId = session.user.id
 
     if (!input.endpoint || !input.p256dh || !input.auth) {
-      return { success: false, error: 'Invalid subscription' }
+      return await actionFailure('invalidSubscription')
     }
 
     const subscription = await prisma.pushSubscription.upsert({
@@ -54,7 +55,7 @@ export async function subscribeToPush(
     return { success: true, data: { id: subscription.id } }
   } catch (error) {
     console.error('Error in subscribeToPush:', error)
-    return { success: false, error: 'Failed to save push subscription' }
+    return await actionFailure('pushSaveFailed')
   }
 }
 
@@ -68,7 +69,7 @@ export async function unsubscribeFromPush(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     const userId = session.user.id
 
@@ -87,6 +88,6 @@ export async function unsubscribeFromPush(
     return { success: true, data: { removed: true } }
   } catch (error) {
     console.error('Error in unsubscribeFromPush:', error)
-    return { success: false, error: 'Failed to remove push subscription' }
+    return await actionFailure('pushRemoveFailed')
   }
 }

@@ -8,7 +8,8 @@
  *
  * Codes live in EmailVerificationToken with `userId` set (sign-up codes have
  * no userId) and are stored salted + hashed. userId-first: the session-bound
- * wrappers are in lib/actions/email-change-actions.ts.
+ * wrappers are in lib/actions/email-change-actions.ts. Error messages are
+ * translated into the request locale (the service only runs behind them).
  */
 
 import { compare } from 'bcryptjs'
@@ -17,6 +18,7 @@ import prisma from '@/lib/db/prisma'
 import { sendVerificationEmail } from '@/lib/services/email'
 import { checkRateLimit } from '@/lib/utils/rate-limit'
 import { generateSixDigitCode, hashCodeWithSalt, verifySaltedCode } from '@/lib/utils/token'
+import { actionFailure } from '@/i18n/action-messages'
 import {
   EMAIL_CHANGE_CODE_MAX_ATTEMPTS,
   EMAIL_VERIFICATION_TOKEN_EXPIRY_MINUTES,
@@ -28,9 +30,6 @@ export type EmailChangeResult<T = void> =
   | { success: false; error: string }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const TOO_MANY_ATTEMPTS = 'Too many attempts. Please try again later.'
-const INVALID_CODE = 'Invalid or expired code'
-const EMAIL_IN_USE = 'Email is already in use'
 
 async function isEmailTaken(email: string, exceptUserId: string): Promise<boolean> {
   const other = await prisma.user.findFirst({
@@ -59,7 +58,7 @@ export async function requestEmailChange(
 ): Promise<EmailChangeResult<{ email: string }>> {
   const newEmail = rawNewEmail.trim()
   if (!EMAIL_PATTERN.test(newEmail)) {
-    return { success: false, error: 'Invalid email format' }
+    return await actionFailure('invalidEmail')
   }
 
   const rate = checkRateLimit(
@@ -67,26 +66,26 @@ export async function requestEmailChange(
     RATE_LIMIT_EMAIL_CHANGE.limit,
     RATE_LIMIT_EMAIL_CHANGE.windowMs
   )
-  if (!rate.allowed) return { success: false, error: TOO_MANY_ATTEMPTS }
+  if (!rate.allowed) return await actionFailure('tooManyAttempts')
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { email: true, name: true, password: true },
   })
-  if (!user) return { success: false, error: 'Unauthorized' }
+  if (!user) return await actionFailure('unauthorized')
 
   // Accounts with a password confirm it, as for a password change.
   if (user.password) {
     if (!currentPassword || !(await compare(currentPassword, user.password))) {
-      return { success: false, error: 'Current password is incorrect' }
+      return await actionFailure('wrongCurrentPassword')
     }
   }
 
   if (newEmail.toLowerCase() === user.email.toLowerCase()) {
-    return { success: false, error: 'This is already your email' }
+    return await actionFailure('sameEmail')
   }
   if (await isEmailTaken(newEmail, userId)) {
-    return { success: false, error: EMAIL_IN_USE }
+    return await actionFailure('emailInUse')
   }
 
   await cancelPendingChanges(userId)
@@ -110,7 +109,7 @@ export async function requestEmailChange(
   })
   if (!sent.success) {
     await cancelPendingChanges(userId)
-    return { success: false, error: 'Could not send the code. Please try again.' }
+    return await actionFailure('codeSendFailed')
   }
 
   return { success: true, data: { email: newEmail } }
@@ -132,7 +131,7 @@ export async function confirmEmailChange(
   )
   if (!rate.allowed) {
     await cancelPendingChanges(userId)
-    return { success: false, error: TOO_MANY_ATTEMPTS }
+    return await actionFailure('tooManyAttempts')
   }
 
   const pending = await prisma.emailVerificationToken.findMany({
@@ -140,17 +139,17 @@ export async function confirmEmailChange(
     orderBy: { createdAt: 'desc' },
   })
   const match = pending.find((t) => verifySaltedCode(code, t.token))
-  if (!match) return { success: false, error: INVALID_CODE }
+  if (!match) return await actionFailure('invalidCode')
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { email: true },
   })
-  if (!user) return { success: false, error: 'Unauthorized' }
+  if (!user) return await actionFailure('unauthorized')
 
   if (await isEmailTaken(match.email, userId)) {
     await cancelPendingChanges(userId)
-    return { success: false, error: EMAIL_IN_USE }
+    return await actionFailure('emailInUse')
   }
 
   try {
@@ -171,7 +170,7 @@ export async function confirmEmailChange(
     ])
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      return { success: false, error: EMAIL_IN_USE }
+      return await actionFailure('emailInUse')
     }
     throw error
   }

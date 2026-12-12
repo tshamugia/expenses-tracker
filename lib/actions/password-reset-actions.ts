@@ -5,6 +5,7 @@ import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
 import { sendPasswordResetEmail } from '@/lib/services/email'
 import { validatePassword } from '@/lib/utils/password-validation'
+import { actionFailure, actionMessage } from '@/i18n/action-messages'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
 import { normalizeEmailKey } from '@/lib/utils/rate-limit-keys'
 import { generateSixDigitCode, hashCode } from '@/lib/utils/token'
@@ -20,8 +21,6 @@ import {
 export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
-
-const TOO_MANY_ATTEMPTS = 'Too many attempts. Please try again later.'
 
 /**
  * Counts every code check for an email (from any IP). Once the budget is
@@ -57,7 +56,7 @@ export async function requestPasswordReset(
       RATE_LIMIT_RESET.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
+      return await actionFailure('tooManyAttempts')
     }
 
     // Find user by email
@@ -70,7 +69,7 @@ export async function requestPasswordReset(
     if (!user) {
       return {
         success: true,
-        data: { message: 'If an account exists, a reset code has been sent to your email.' },
+        data: { message: await actionMessage('resetCodeSent') },
       }
     }
 
@@ -118,14 +117,11 @@ export async function requestPasswordReset(
 
     return {
       success: true,
-      data: { message: 'If an account exists, a reset code has been sent to your email.' },
+      data: { message: await actionMessage('resetCodeSent') },
     }
   } catch (error) {
     console.error('Error requesting password reset:', error)
-    return {
-      success: false,
-      error: 'Failed to process password reset request',
-    }
+    return await actionFailure('resetRequestFailed')
   }
 }
 
@@ -145,10 +141,10 @@ export async function verifyResetCode(
       RATE_LIMIT_RESET.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: TOO_MANY_ATTEMPTS }
+      return await actionFailure('tooManyAttempts')
     }
     if (!(await consumeResetCodeAttempt(email))) {
-      return { success: false, error: TOO_MANY_ATTEMPTS }
+      return await actionFailure('tooManyAttempts')
     }
 
     const resetToken = await prisma.passwordResetToken.findFirst({
@@ -163,10 +159,7 @@ export async function verifyResetCode(
     })
 
     if (!resetToken) {
-      return {
-        success: false,
-        error: 'Invalid or expired code',
-      }
+      return await actionFailure('invalidCode')
     }
 
     return {
@@ -175,10 +168,7 @@ export async function verifyResetCode(
     }
   } catch (error) {
     console.error('Error verifying reset code:', error)
-    return {
-      success: false,
-      error: 'Failed to verify code',
-    }
+    return await actionFailure('verifyCodeFailed')
   }
 }
 
@@ -194,11 +184,11 @@ export async function resetPasswordWithCode(
     // Validate password strength
     const validation = validatePassword(newPassword)
     if (!validation.isValid) {
-      return { success: false, error: validation.error! }
+      return await actionFailure(validation.code!, validation.values)
     }
 
     if (!(await consumeResetCodeAttempt(email))) {
-      return { success: false, error: TOO_MANY_ATTEMPTS }
+      return await actionFailure('tooManyAttempts')
     }
 
     // Find valid reset token
@@ -214,10 +204,7 @@ export async function resetPasswordWithCode(
     })
 
     if (!resetToken) {
-      return {
-        success: false,
-        error: 'Invalid or expired code',
-      }
+      return await actionFailure('invalidCode')
     }
 
     // Hash new password
@@ -230,7 +217,7 @@ export async function resetPasswordWithCode(
       select: { id: true, emailVerified: true },
     })
     if (!existing) {
-      return { success: false, error: 'Invalid or expired code' }
+      return await actionFailure('invalidCode')
     }
 
     // Update user password and mark as having set password.
@@ -255,7 +242,7 @@ export async function resetPasswordWithCode(
     console.error('Error resetting password:', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to reset password',
+      error: await actionMessage('resetFailed'),
     }
   }
 }
@@ -271,7 +258,7 @@ export async function changePassword(
     const session = await auth()
     const userId = session?.user?.id
     if (!userId) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const rate = checkRateLimit(
@@ -280,13 +267,13 @@ export async function changePassword(
       RATE_LIMIT_CHANGE_PASSWORD.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: TOO_MANY_ATTEMPTS }
+      return await actionFailure('tooManyAttempts')
     }
 
     // Validate new password strength
     const validation = validatePassword(newPassword)
     if (!validation.isValid) {
-      return { success: false, error: validation.error! }
+      return await actionFailure(validation.code!, validation.values)
     }
 
     // Get user with current password
@@ -296,10 +283,7 @@ export async function changePassword(
     })
 
     if (!user || !user.password) {
-      return {
-        success: false,
-        error: 'User not found or no password set',
-      }
+      return await actionFailure('noPasswordSet')
     }
 
     // Verify current password
@@ -307,10 +291,7 @@ export async function changePassword(
     const isValidPassword = await compare(currentPassword, user.password)
 
     if (!isValidPassword) {
-      return {
-        success: false,
-        error: 'Current password is incorrect',
-      }
+      return await actionFailure('wrongCurrentPassword')
     }
 
     // Hash new password
@@ -323,9 +304,6 @@ export async function changePassword(
     return { success: true, data: undefined }
   } catch (error) {
     console.error('Error changing password:', error)
-    return {
-      success: false,
-      error: 'Failed to change password',
-    }
+    return await actionFailure('changePasswordFailed')
   }
 }

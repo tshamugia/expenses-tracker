@@ -11,6 +11,7 @@
 import { revalidatePath } from 'next/cache'
 import prisma from '@/lib/db/prisma'
 import { getAuthUserId } from '@/lib/auth/get-session'
+import { actionFailure } from '@/i18n/action-messages'
 import type {
   Notification,
   CreateNotificationInput,
@@ -46,10 +47,7 @@ export async function getUserNotifications(
     }
   } catch (error) {
     console.error('Error in getUserNotifications:', error)
-    return {
-      success: false,
-      error: 'Failed to load notifications',
-    }
+    return await actionFailure('notificationsLoadFailed')
   }
 }
 
@@ -70,10 +68,7 @@ export async function getNotificationById(
     })
 
     if (!notification) {
-      return {
-        success: false,
-        error: 'Notification not found',
-      }
+      return await actionFailure('notificationNotFound')
     }
 
     return {
@@ -82,10 +77,7 @@ export async function getNotificationById(
     }
   } catch (error) {
     console.error('Error in getNotificationById:', error)
-    return {
-      success: false,
-      error: 'Failed to load notification',
-    }
+    return await actionFailure('notificationLoadFailed')
   }
 }
 
@@ -113,10 +105,7 @@ export async function getNotificationStats(): Promise<
     }
   } catch (error) {
     console.error('Error in getNotificationStats:', error)
-    return {
-      success: false,
-      error: 'Failed to load notification stats',
-    }
+    return await actionFailure('notificationStatsFailed')
   }
 }
 
@@ -147,10 +136,7 @@ export async function markNotificationAsRead(
     }
   } catch (error) {
     console.error('Error in markNotificationAsRead:', error)
-    return {
-      success: false,
-      error: 'Failed to mark notification as read',
-    }
+    return await actionFailure('markReadFailed')
   }
 }
 
@@ -181,10 +167,7 @@ export async function markAllNotificationsAsRead(): Promise<
     }
   } catch (error) {
     console.error('Error in markAllNotificationsAsRead:', error)
-    return {
-      success: false,
-      error: 'Failed to mark all notifications as read',
-    }
+    return await actionFailure('markAllReadFailed')
   }
 }
 
@@ -212,10 +195,7 @@ export async function deleteNotification(
     }
   } catch (error) {
     console.error('Error in deleteNotification:', error)
-    return {
-      success: false,
-      error: 'Failed to delete notification',
-    }
+    return await actionFailure('deleteNotificationFailed')
   }
 }
 
@@ -243,10 +223,7 @@ export async function deleteAllReadNotifications(): Promise<
     }
   } catch (error) {
     console.error('Error in deleteAllReadNotifications:', error)
-    return {
-      success: false,
-      error: 'Failed to delete read notifications',
-    }
+    return await actionFailure('deleteReadFailed')
   }
 }
 
@@ -278,9 +255,6 @@ export async function createNotification(
     }
   } catch (error) {
     console.error('Error in createNotification:', error)
-    return {
-      success: false,
-      error: 'Failed to create notification',
-    }
+    return await actionFailure('createNotificationFailed')
   }
 }

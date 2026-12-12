@@ -1,6 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import en from '@/messages/en.json'
+import ka from '@/messages/ka.json'
 import type { ExpenseListItem } from '@/types/expense-types'
 import { ExpenseForm } from './expense-form'
 import { DefaultCurrencyProvider } from '@/components/providers/default-currency-provider'
@@ -18,7 +21,7 @@ vi.mock('@/lib/actions/payment-card-actions', () => ({
 import { getUserCategories } from '@/lib/actions/category-actions'
 import { getUserPaymentCards } from '@/lib/actions/payment-card-actions'
 
-const NOTES_PLACEHOLDER = 'Add any notes about this expense...'
+const NOTES_PLACEHOLDER = en.Expenses.form.notesPlaceholder
 
 const EXPENSE: ExpenseListItem = {
   id: 'exp-1',
@@ -64,15 +67,26 @@ async function waitForDataLoaded() {
   })
 }
 
-function renderForm(initialData: ExpenseListItem | null) {
+function withIntl(ui: React.ReactElement, locale: 'en' | 'ka' = 'en') {
+  return (
+    <NextIntlClientProvider locale={locale} messages={locale === 'ka' ? ka : en}>
+      {ui}
+    </NextIntlClientProvider>
+  )
+}
+
+function renderForm(initialData: ExpenseListItem | null, locale: 'en' | 'ka' = 'en') {
   return render(
-    <ExpenseForm
-      isOpen
-      onClose={onClose}
-      onSubmit={onSubmit}
-      initialData={initialData}
-      userId="user-1"
-    />
+    withIntl(
+      <ExpenseForm
+        isOpen
+        onClose={onClose}
+        onSubmit={onSubmit}
+        initialData={initialData}
+        userId="user-1"
+      />,
+      locale
+    )
   )
 }
 
@@ -135,9 +149,11 @@ function currencyTriggerText() {
 describe('ExpenseForm (create mode)', () => {
   it("pre-selects the user's default currency", async () => {
     render(
-      <DefaultCurrencyProvider currency="USD">
-        <ExpenseForm isOpen onClose={onClose} onSubmit={onSubmit} initialData={null} userId="user-1" />
-      </DefaultCurrencyProvider>
+      withIntl(
+        <DefaultCurrencyProvider currency="USD">
+          <ExpenseForm isOpen onClose={onClose} onSubmit={onSubmit} initialData={null} userId="user-1" />
+        </DefaultCurrencyProvider>
+      )
     )
 
     await waitForDataLoaded()
@@ -146,9 +162,11 @@ describe('ExpenseForm (create mode)', () => {
 
   it('keeps the expense currency when editing', async () => {
     render(
-      <DefaultCurrencyProvider currency="USD">
-        <ExpenseForm isOpen onClose={onClose} onSubmit={onSubmit} initialData={EXPENSE} userId="user-1" />
-      </DefaultCurrencyProvider>
+      withIntl(
+        <DefaultCurrencyProvider currency="USD">
+          <ExpenseForm isOpen onClose={onClose} onSubmit={onSubmit} initialData={EXPENSE} userId="user-1" />
+        </DefaultCurrencyProvider>
+      )
     )
 
     await waitForDataLoaded()
@@ -189,5 +207,23 @@ describe('ExpenseForm date field in Tbilisi', () => {
 
     await waitForDataLoaded()
     expect(dateInput()).toHaveValue('2026-12-20')
+  })
+})
+
+describe('ExpenseForm in Georgian', () => {
+  it('shows labels, buttons and validation errors in Georgian', async () => {
+    const user = userEvent.setup()
+    renderForm(null, 'ka')
+
+    await waitForDataLoaded()
+    expect(screen.getByRole('heading', { name: ka.Expenses.form.addTitle })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(ka.Expenses.form.notesPlaceholder)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: new RegExp(ka.Expenses.form.add) }))
+    await user.click(screen.getByPlaceholderText(ka.Expenses.form.namePlaceholder))
+    await user.tab()
+
+    expect(await screen.findByText(ka.Expenses.form.errors.titleRequired)).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })

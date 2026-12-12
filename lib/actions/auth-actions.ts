@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { AuthError, CredentialsSignin } from 'next-auth'
 import { CREDENTIALS_ERROR_CODES } from '@/lib/auth/verify-credentials'
 import { validatePassword } from '@/lib/utils/password-validation'
+import { actionFailure, actionMessage } from '@/i18n/action-messages'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
 import { generateSixDigitCode } from '@/lib/utils/token'
 import { sendVerificationEmail } from '@/lib/services/email'
@@ -34,7 +35,7 @@ export async function setUserPassword(
     const session = await auth()
     const userId = session?.user?.id
     if (!userId) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const current = await prisma.user.findUnique({
@@ -42,19 +43,16 @@ export async function setUserPassword(
       select: { email: true, hasSetPassword: true, password: true },
     })
     if (!current) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     if (current.hasSetPassword || current.password) {
-      return { success: false, error: 'Password is already set' }
+      return await actionFailure('passwordAlreadySet')
     }
 
     // Validate password strength
     const validation = validatePassword(password)
     if (!validation.isValid) {
-      return {
-        success: false,
-        error: validation.error!,
-      }
+      return await actionFailure(validation.code!, validation.values)
     }
 
     // Hash password
@@ -73,10 +71,7 @@ export async function setUserPassword(
     return { success: true, data: undefined }
   } catch (error) {
     console.error('Error setting password:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to set password'
-    }
+    return await actionFailure('setPasswordFailed')
   }
 }
 
@@ -106,29 +101,23 @@ export async function signInWithCredentials(
       if (error.code === CREDENTIALS_ERROR_CODES.emailNotVerified) {
         return {
           success: false,
-          error: 'Please verify your email before signing in.',
+          error: await actionMessage('verifyEmailFirst'),
           code: 'EMAIL_NOT_VERIFIED',
         }
       }
       if (error.code === CREDENTIALS_ERROR_CODES.rateLimited) {
-        return { success: false, error: 'Too many attempts. Please try again later.' }
+        return await actionFailure('tooManyAttempts')
       }
-      return { success: false, error: 'Invalid email or password' }
+      return await actionFailure('invalidCredentials')
     }
 
     console.error('Sign in error:', error)
 
     if (error instanceof AuthError) {
-      return {
-        success: false,
-        error: 'Something went wrong. Please try again.'
-      }
+      return await actionFailure('somethingWentWrong')
     }
 
-    return {
-      success: false,
-      error: 'Failed to sign in'
-    }
+    return await actionFailure('signInFailed')
   }
 }
 
@@ -151,7 +140,7 @@ export async function signUpWithCredentials(
       RATE_LIMIT_SIGNUP.windowMs
     )
     if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
+      return await actionFailure('tooManyAttempts')
     }
 
     // Check if user already exists
@@ -160,19 +149,13 @@ export async function signUpWithCredentials(
     })
 
     if (existingUser) {
-      return {
-        success: false,
-        error: 'An account with this email already exists'
-      }
+      return await actionFailure('accountExists')
     }
 
     // Validate password strength
     const validation = validatePassword(password)
     if (!validation.isValid) {
-      return {
-        success: false,
-        error: validation.error!,
-      }
+      return await actionFailure(validation.code!, validation.values)
     }
 
     // Hash password
@@ -206,9 +189,6 @@ export async function signUpWithCredentials(
     }
   } catch (error) {
     console.error('Sign up error:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create account'
-    }
+    return await actionFailure('signUpFailed')
   }
 }

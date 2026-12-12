@@ -13,7 +13,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import {
   createPaymentCardForUser,
   deletePaymentCardForUser,
@@ -102,19 +102,16 @@ export async function createPaymentCard(
 ): Promise<ActionResult<SerializedPaymentCard>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return { success: false, error: 'Unauthorized' }
+    if (!userId) return await actionFailure('unauthorized')
 
     const { userId: _ignored, ...rest } = input
     void _ignored
     const outcome = await createPaymentCardForUser(userId, rest)
     if (outcome.ok) revalidateCardPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error creating payment card:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create payment card',
-    }
+    return await actionFailure('cardCreateFailed')
   }
 }
 
@@ -127,17 +124,14 @@ export async function updatePaymentCard(
 ): Promise<ActionResult<SerializedPaymentCard>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return { success: false, error: 'Unauthorized' }
+    if (!userId) return await actionFailure('unauthorized')
 
     const outcome = await updatePaymentCardForUser(userId, id, input)
     if (outcome.ok) revalidateCardPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error updating payment card:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update payment card',
-    }
+    return await actionFailure('cardUpdateFailed')
   }
 }
 
@@ -150,16 +144,13 @@ export async function deletePaymentCard(
 ): Promise<ActionResult<void>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return { success: false, error: 'Unauthorized' }
+    if (!userId) return await actionFailure('unauthorized')
 
     const outcome = await deletePaymentCardForUser(userId, id)
     if (outcome.ok) revalidateCardPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error deleting payment card:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to delete payment card',
-    }
+    return await actionFailure('cardDeleteFailed')
   }
 }

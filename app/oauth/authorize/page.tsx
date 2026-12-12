@@ -17,9 +17,12 @@ import { isLoopbackRedirectUri, validateAuthorizationRequest, type AuthorizePara
 
 export const dynamic = 'force-dynamic'
 
-export const metadata = {
-  title: 'Authorize | ExtraTracker',
-  robots: { index: false, follow: false },
+export async function generateMetadata() {
+  const t = await getTranslations('Meta')
+  return {
+    title: t('authorizeTitle'),
+    robots: { index: false, follow: false },
+  }
 }
 
 /** Keep only the first value of each parameter — what the service validates. */

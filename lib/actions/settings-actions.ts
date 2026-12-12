@@ -14,6 +14,8 @@ import prisma from '@/lib/db/prisma'
 import { getAuthUserId } from '@/lib/auth/get-session'
 import { isTheme, isValidNotifyBeforeDays } from '@/lib/utils/settings-validation'
 import { isBillingEnabled } from '@/lib/utils/billing'
+import { actionFailure } from '@/i18n/action-messages'
+import { getServerTranslator } from '@/i18n/server-translator'
 import type {
   UserSettings,
   UpdateSettingsInput,
@@ -73,10 +75,7 @@ export async function getUserSettings(): Promise<ActionResult<UserSettings>> {
     }
   } catch (error) {
     console.error('Error in getUserSettings:', error)
-    return {
-      success: false,
-      error: 'Failed to load user settings',
-    }
+    return await actionFailure('settingsLoadFailed')
   }
 }
 
@@ -90,10 +89,10 @@ export async function updateUserSettings(
     const userId = await getCurrentUserId()
 
     if (input.notifyBeforeDays !== undefined && !isValidNotifyBeforeDays(input.notifyBeforeDays)) {
-      return { success: false, error: 'Invalid reminder lead time' }
+      return await actionFailure('invalidLeadTime')
     }
     if (input.theme !== undefined && !isTheme(input.theme)) {
-      return { success: false, error: 'Invalid theme' }
+      return await actionFailure('invalidTheme')
     }
 
     // Ensure settings exist first
@@ -159,10 +158,7 @@ export async function updateUserSettings(
     }
   } catch (error) {
     console.error('Error in updateUserSettings:', error)
-    return {
-      success: false,
-      error: 'Failed to update settings',
-    }
+    return await actionFailure('settingsUpdateFailed')
   }
 }
 
@@ -174,50 +170,43 @@ export async function getSubscriptionPlans(): Promise<
   ActionResult<SubscriptionPlanInfo[]>
 > {
   try {
+    // Plan texts are shared with the landing page (Landing.pricing)
+    const [t, ts] = await Promise.all([
+      getServerTranslator('Landing'),
+      getServerTranslator('SubscriptionPlans'),
+    ])
+    const features = (key: 'starter' | 'pro' | 'business', count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        t(`pricing.${key}.features.f${i + 1}` as 'pricing.pro.features.f1')
+      )
     const plans: SubscriptionPlanInfo[] = [
       {
-        name: 'Starter',
-        price: 'Free',
-        description: 'Perfect for getting started',
-        features: [
-          'Up to 10 expenses',
-          'Basic analytics',
-          'Manual payment tracking',
-          'Email support',
-        ],
-        cta: 'Current Plan',
+        key: 'starter',
+        name: t('pricing.starter.name'),
+        price: t('pricing.starter.price'),
+        description: t('pricing.starter.description'),
+        features: features('starter', 4),
+        cta: ts('ctaCurrent'),
         highlighted: false,
       },
       {
-        name: 'Pro',
-        price: '$4.99',
-        period: '/month',
-        description: 'Best for regular users',
-        features: [
-          'Unlimited expenses',
-          'Advanced analytics',
-          'Recurring payments',
-          'Payment reminders',
-          'Category tracking',
-          'Priority support',
-        ],
-        cta: 'Start Free Trial',
+        key: 'pro',
+        name: t('pricing.pro.name'),
+        price: t('pricing.pro.price'),
+        period: t('pricing.perMonth'),
+        description: t('pricing.pro.description'),
+        features: features('pro', 6),
+        cta: ts('ctaTrial'),
         highlighted: true,
       },
       {
-        name: 'Business',
-        price: '$9.99',
-        period: '/month',
-        description: 'For teams and businesses',
-        features: [
-          'Everything in Pro',
-          'Multi-user collaboration',
-          'Custom reports',
-          'API access',
-          'Dedicated support',
-          'Advanced security',
-        ],
-        cta: 'Contact Sales',
+        key: 'business',
+        name: t('pricing.business.name'),
+        price: t('pricing.business.price'),
+        period: t('pricing.perMonth'),
+        description: t('pricing.business.description'),
+        features: features('business', 6),
+        cta: ts('ctaContact'),
         highlighted: false,
       },
     ]
@@ -228,10 +217,7 @@ export async function getSubscriptionPlans(): Promise<
     }
   } catch (error) {
     console.error('Error in getSubscriptionPlans:', error)
-    return {
-      success: false,
-      error: 'Failed to load subscription plans',
-    }
+    return await actionFailure('plansLoadFailed')
   }
 }
 
@@ -244,17 +230,11 @@ export async function upgradeSubscription(
   // Billing is switched off (BILLING_ENABLED unset): plans are hidden in the
   // UI and this public endpoint must not change anything.
   if (!isBillingEnabled()) {
-    return {
-      success: false,
-      error: 'Billing is not enabled.',
-    }
+    return await actionFailure('billingDisabled')
   }
 
   // There is no payment processor yet, so upgrading must not change the plan.
   // Re-enable this once real billing (checkout + webhook) exists.
   void plan
-  return {
-    success: false,
-    error: 'Plan upgrades are not available yet.',
-  }
+  return await actionFailure('upgradesUnavailable')
 }
