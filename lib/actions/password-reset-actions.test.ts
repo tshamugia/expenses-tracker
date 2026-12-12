@@ -115,7 +115,7 @@ describe('changePassword', () => {
     mockPrisma.user.findUnique.mockResolvedValue({ password: 'old-hash' })
     mockCompare.mockResolvedValue(false)
 
-    const results = []
+    const results: Awaited<ReturnType<typeof changePassword>>[] = []
     for (let i = 0; i < 6; i++) results.push(await changePassword(`Guess${i}Password`, GOOD))
 
     expect(results.at(-1)).toEqual({ success: false, error: 'Too many attempts. Please try again later.' })
