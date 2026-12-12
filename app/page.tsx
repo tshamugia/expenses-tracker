@@ -1,20 +1,9 @@
-import { HeroSection } from '@/components/landing/hero';
-import { About } from '@/components/landing/about';
-import { Pricing } from '@/components/landing/pricing';
-import { Testimonials } from '@/components/landing/testimonials';
-import { CTA } from '@/components/landing/cta';
-import { Footer } from '@/components/landing/footer';
+import { LandingPage } from '@/components/landing/landing-page';
+import { isBillingEnabled } from '@/lib/utils/billing';
+
+// BILLING_ENABLED is read at request time, not baked in at build time.
+export const dynamic = 'force-dynamic';
 
 export default function Home() {
-  return (
-    <main>
-      <HeroSection />
-      <About />
-      <Pricing />
-      <Testimonials />
-      <CTA />
-      <Footer />
-    </main>
-  );
+  return <LandingPage billingEnabled={isBillingEnabled()} />;
 }
-
