@@ -19,6 +19,9 @@ model User {
   image          String?
   password       String?   // Hashed password for email/password auth (nullable for OAuth-only users)
   hasSetPassword Boolean   @default(false) // Track if user has set a password
+  // Set whenever the password is set, changed or reset. Sessions signed in
+  // before this moment are no longer accepted.
+  passwordChangedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -433,13 +436,17 @@ model PasswordResetToken {
 model EmailVerificationToken {
   id        String   @id @default(uuid()) @db.Uuid
   email     String
-  token     String   @unique // 6-digit code
+  token     String   @unique // 6-digit code (sign-up) or its hash (email change)
   expires   DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
+  // Set for an email-change code: the account that asked to move to `email`.
+  // Null for sign-up verification codes.
+  userId    String?  @db.Uuid
 
   @@index([email])
   @@index([token])
+  @@index([userId])
 }
 
 model Expense {

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AvatarUpload } from './avatar-upload'
+import { ChangeEmailForm } from './change-email-form'
 import { updateUserProfile, deleteUserAvatar } from '@/lib/actions/user-actions'
 import type { UserProfile } from '@/types/user-types'
 
@@ -21,7 +22,6 @@ export function ProfileForm({ user }: ProfileFormProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
     name: user.name || '',
-    email: user.email,
     image: user.image || '',
   })
 
@@ -32,7 +32,6 @@ export function ProfileForm({ user }: ProfileFormProps) {
     try {
       const result = await updateUserProfile({
         name: formData.name || null,
-        email: formData.email,
         image: formData.image || null,
       })
 
@@ -119,17 +118,14 @@ export function ProfileForm({ user }: ProfileFormProps) {
             <Input
               id="email"
               type="email"
-              placeholder="Enter your email"
-              value={formData.email}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, email: e.target.value }))
-              }
-              disabled={isLoading}
-              required
+              value={user.email}
+              readOnly
+              disabled
             />
             <p className="text-xs text-muted-foreground">
               Used for login and notifications
             </p>
+            <ChangeEmailForm hasPassword={user.hasPassword} />
           </div>
 
           {/* Provider Info */}

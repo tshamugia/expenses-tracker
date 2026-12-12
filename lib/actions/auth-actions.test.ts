@@ -4,7 +4,11 @@ const { mockAuth, mockSignIn, mockPrisma } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   mockSignIn: vi.fn(),
   mockPrisma: {
+    $transaction: vi.fn(async (ops: unknown[]) => ops),
     user: { findUnique: vi.fn(), update: vi.fn() },
+    mcpAccessToken: { updateMany: vi.fn() },
+    mcpOAuthGrant: { updateMany: vi.fn() },
+    mcpOAuthAuthorizationCode: { updateMany: vi.fn() },
   },
 }))
 
@@ -36,7 +40,11 @@ const GOOD = 'Str0ngPassword'
 beforeEach(() => {
   vi.clearAllMocks()
   mockAuth.mockResolvedValue({ user: { id: ME } })
-  mockPrisma.user.findUnique.mockResolvedValue({ hasSetPassword: false, password: null })
+  mockPrisma.user.findUnique.mockResolvedValue({
+    email: 'me@example.com',
+    hasSetPassword: false,
+    password: null,
+  })
 })
 
 describe('setUserPassword', () => {
@@ -57,11 +65,22 @@ describe('setUserPassword', () => {
     expect(result).toEqual({ success: true, data: undefined })
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: ME },
-      select: { hasSetPassword: true, password: true },
+      select: { email: true, hasSetPassword: true, password: true },
     })
     expect(mockPrisma.user.update).toHaveBeenCalledWith({
       where: { id: ME },
-      data: { password: 'hashed', hasSetPassword: true },
+      data: { password: 'hashed', hasSetPassword: true, passwordChangedAt: expect.any(Date) },
+    })
+  })
+
+  it('ends other sessions and MCP access, then signs this device back in', async () => {
+    await setUserPassword(GOOD)
+    expect(mockPrisma.mcpAccessToken.updateMany.mock.calls[0][0].where).toEqual({ userId: ME, revokedAt: null })
+    expect(mockPrisma.mcpOAuthGrant.updateMany.mock.calls[0][0].where).toEqual({ userId: ME, revokedAt: null })
+    expect(mockSignIn).toHaveBeenCalledWith('credentials', {
+      email: 'me@example.com',
+      password: GOOD,
+      redirect: false,
     })
   })
 

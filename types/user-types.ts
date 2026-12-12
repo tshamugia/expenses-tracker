@@ -14,7 +14,6 @@ export interface UserProfile {
 
 export interface UpdateProfileInput {
   name?: string | null
-  email?: string
   image?: string | null
 }
 

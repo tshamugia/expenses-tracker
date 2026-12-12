@@ -19,5 +19,7 @@ declare module 'next-auth/jwt' {
     id: string
     provider?: string
     hasSetPassword?: boolean
+    // users.passwordChangedAt (epoch ms, 0 when never set) at sign-in time
+    passwordChangedAt?: number
   }
 }

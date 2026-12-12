@@ -40,6 +40,8 @@ export async function verifyEmailCode(
         token: code,
         used: false,
         expires: { gt: new Date() },
+        // Sign-up codes only; email-change codes carry a userId
+        userId: null,
       },
     })
 
@@ -101,7 +103,7 @@ export async function resendVerificationCode(
 
     // Invalidate any existing unused tokens for this email
     await prisma.emailVerificationToken.updateMany({
-      where: { email, used: false },
+      where: { email, used: false, userId: null },
       data: { used: true },
     })
 
