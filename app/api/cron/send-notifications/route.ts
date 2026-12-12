@@ -5,6 +5,7 @@ import {
   sendUpcomingPaymentNotifications,
 } from '@/lib/services/notification-service'
 import { recalcAllReserveTargets } from '@/lib/services/reserve-target-service'
+import { ensureRecurringPaymentsForAllUsers } from '@/lib/services/recurring-payments'
 import {
   autoCloseElapsedMonths,
   generateMonthlyPlansForAllUsers,
@@ -50,6 +51,17 @@ export async function GET(request: NextRequest) {
       console.log(`Accrued ${accruedCount} stable income transactions`)
     } catch (error) {
       console.error('Error accruing stable income:', error)
+    }
+
+    // Give recurring bills their due/next Payment even when the previous one
+    // was never marked paid, so the reminders below see them; failures must
+    // not block the reminder emails
+    let recurringPaymentsCreated = 0
+    try {
+      recurringPaymentsCreated = await ensureRecurringPaymentsForAllUsers()
+      console.log(`Created ${recurringPaymentsCreated} recurring payments`)
+    } catch (error) {
+      console.error('Error filling recurring payments:', error)
     }
 
     const result = await sendUpcomingPaymentNotifications()
@@ -110,6 +122,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: result.success && debtResult.success,
       accruedCount,
+      recurringPaymentsCreated,
       sentCount,
       reserveRecalcCount,
       plansGenerated,

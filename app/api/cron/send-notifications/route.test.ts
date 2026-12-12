@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   autoClose: vi.fn(),
   generate: vi.fn(),
   reminders: vi.fn(),
+  recurring: vi.fn(),
 }))
 
 vi.mock('@/lib/services/income-accrual', () => ({
@@ -20,6 +21,9 @@ vi.mock('@/lib/services/notification-service', () => ({
 }))
 vi.mock('@/lib/services/reserve-target-service', () => ({
   recalcAllReserveTargets: mocks.reserve,
+}))
+vi.mock('@/lib/services/recurring-payments', () => ({
+  ensureRecurringPaymentsForAllUsers: mocks.recurring,
 }))
 vi.mock('@/lib/services/plan-cron', () => ({
   autoCloseElapsedMonths: mocks.autoClose,
@@ -41,6 +45,7 @@ beforeEach(() => {
   mocks.autoClose.mockResolvedValue(0)
   mocks.generate.mockResolvedValue(0)
   mocks.reminders.mockResolvedValue(0)
+  mocks.recurring.mockResolvedValue(0)
   vi.useFakeTimers({ toFake: ['Date'] })
 })
 afterEach(() => {
@@ -72,5 +77,31 @@ describe('cron: month auto-close catch-up', () => {
     expect(mocks.autoClose.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.generate.mock.invocationCallOrder[0]
     )
+  })
+})
+
+describe('cron: recurring payments', () => {
+  it('fills recurring bills before sending payment reminders', async () => {
+    vi.setSystemTime(new Date(2026, 11, 12, 9, 0))
+    mocks.recurring.mockResolvedValue(3)
+
+    const body = await (await GET(request)).json()
+
+    expect(mocks.recurring).toHaveBeenCalledTimes(1)
+    expect(body.recurringPaymentsCreated).toBe(3)
+    expect(mocks.recurring.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.payments.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('still sends reminders when filling recurring bills fails', async () => {
+    vi.setSystemTime(new Date(2026, 11, 12, 9, 0))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.recurring.mockRejectedValue(new Error('db down'))
+
+    const res = await GET(request)
+
+    expect(res.status).toBe(200)
+    expect(mocks.payments).toHaveBeenCalledTimes(1)
   })
 })

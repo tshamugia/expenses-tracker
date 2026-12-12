@@ -501,6 +501,9 @@ model Payment {
   paid         Boolean   @default(false)
   paidAt       DateTime?
   snoozedUntil DateTime?
+  // Set when the user skips this occurrence of a recurring bill: it is neither
+  // paid nor due any more, and no ledger entry is written for it.
+  skippedAt    DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
