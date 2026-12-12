@@ -12,6 +12,7 @@
 import { revalidatePath } from 'next/cache'
 import prisma from '@/lib/db/prisma'
 import { getAuthUserId } from '@/lib/auth/get-session'
+import { isTheme, isValidNotifyBeforeDays } from '@/lib/utils/settings-validation'
 import type {
   UserSettings,
   UpdateSettingsInput,
@@ -45,7 +46,6 @@ export async function getUserSettings(): Promise<ActionResult<UserSettings>> {
         data: {
           userId,
           emailEnabled: true,
-          smsEnabled: false,
           pushEnabled: false,
           notifyBeforeDays: 3,
           theme: 'light',
@@ -62,10 +62,9 @@ export async function getUserSettings(): Promise<ActionResult<UserSettings>> {
         id: settings.id,
         userId: settings.userId,
         emailEnabled: settings.emailEnabled,
-        smsEnabled: settings.smsEnabled,
         pushEnabled: settings.pushEnabled,
         notifyBeforeDays: settings.notifyBeforeDays,
-        theme: settings.theme as 'light' | 'dark' | 'system',
+        theme: isTheme(settings.theme) ? settings.theme : 'light',
         defaultCurrency: (settings.defaultCurrency || 'GEL') as 'GEL' | 'USD' | 'EUR',
         subscriptionPlan: settings.subscriptionPlan as 'free' | 'pro' | 'enterprise',
         subscriptionStatus: settings.subscriptionStatus as 'active' | 'canceled' | 'expired',
@@ -89,6 +88,13 @@ export async function updateUserSettings(
   try {
     const userId = await getCurrentUserId()
 
+    if (input.notifyBeforeDays !== undefined && !isValidNotifyBeforeDays(input.notifyBeforeDays)) {
+      return { success: false, error: 'Invalid reminder lead time' }
+    }
+    if (input.theme !== undefined && !isTheme(input.theme)) {
+      return { success: false, error: 'Invalid theme' }
+    }
+
     // Ensure settings exist first
     const existingSettings = await prisma.notificationPreference.findUnique({
       where: { userId },
@@ -102,9 +108,6 @@ export async function updateUserSettings(
         data: {
           ...(input.emailEnabled !== undefined && {
             emailEnabled: input.emailEnabled,
-          }),
-          ...(input.smsEnabled !== undefined && {
-            smsEnabled: input.smsEnabled,
           }),
           ...(input.pushEnabled !== undefined && {
             pushEnabled: input.pushEnabled,
@@ -122,7 +125,6 @@ export async function updateUserSettings(
         data: {
           userId,
           emailEnabled: input.emailEnabled ?? true,
-          smsEnabled: input.smsEnabled ?? false,
           pushEnabled: input.pushEnabled ?? false,
           notifyBeforeDays: input.notifyBeforeDays ?? 3,
           theme: input.theme ?? 'light',
@@ -146,10 +148,9 @@ export async function updateUserSettings(
         id: settings.id,
         userId: settings.userId,
         emailEnabled: settings.emailEnabled,
-        smsEnabled: settings.smsEnabled,
         pushEnabled: settings.pushEnabled,
         notifyBeforeDays: settings.notifyBeforeDays,
-        theme: settings.theme as 'light' | 'dark' | 'system',
+        theme: isTheme(settings.theme) ? settings.theme : 'light',
         defaultCurrency: (settings.defaultCurrency || 'GEL') as 'GEL' | 'USD' | 'EUR',
         subscriptionPlan: settings.subscriptionPlan as 'free' | 'pro' | 'enterprise',
         subscriptionStatus: settings.subscriptionStatus as 'active' | 'canceled' | 'expired',

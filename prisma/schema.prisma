@@ -511,7 +511,7 @@ model NotificationPreference {
   id            String   @id @default(uuid()) @db.Uuid
   userId        String   @db.Uuid @unique
   emailEnabled  Boolean  @default(true)
-  smsEnabled    Boolean  @default(false)
+  smsEnabled    Boolean  @default(false) // unused: there is no SMS sender (kept to avoid a destructive migration)
   pushEnabled   Boolean  @default(false)
   // days before due to notify
   notifyBeforeDays Int   @default(3)
