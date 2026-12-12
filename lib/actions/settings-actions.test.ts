@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockPrisma, revalidatePath } = vi.hoisted(() => ({
   mockPrisma: {
@@ -138,7 +138,24 @@ describe('getUserSettings', () => {
 })
 
 describe('upgradeSubscription', () => {
-  it('does not change the plan while there is no billing', async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('refuses and touches nothing when billing is off', async () => {
+    vi.stubEnv('BILLING_ENABLED', undefined)
+
+    const result = await upgradeSubscription('business')
+
+    expect(result).toEqual({ success: false, error: 'Billing is not enabled.' })
+    expect(mockPrisma.notificationPreference.findUnique).not.toHaveBeenCalled()
+    expect(mockPrisma.notificationPreference.upsert).not.toHaveBeenCalled()
+    expect(mockPrisma.notificationPreference.update).not.toHaveBeenCalled()
+    expect(mockPrisma.notificationPreference.create).not.toHaveBeenCalled()
+  })
+
+  it('still does not change the plan with billing on (no payment provider yet)', async () => {
+    vi.stubEnv('BILLING_ENABLED', 'true')
     const result = await upgradeSubscription('pro')
 
     expect(result).toEqual({ success: false, error: 'Plan upgrades are not available yet.' })

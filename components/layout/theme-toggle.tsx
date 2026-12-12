@@ -11,8 +11,8 @@ import { updateUserSettings } from '@/lib/actions/settings-actions'
 const emptySubscribe = () => () => {}
 
 export function ThemeToggle() {
-  const t = useTranslations('ThemeToggle')
   const { theme, setTheme } = useTheme()
+  const t = useTranslations('ThemeToggle')
   // Avoid hydration mismatch: false on the server, true after hydration
   const mounted = useSyncExternalStore(
     emptySubscribe,

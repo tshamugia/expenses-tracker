@@ -232,3 +232,52 @@ describe('escapeHtml', () => {
     expect(escapeHtml(`a&b<c>"d'`)).toBe('a&amp;b&lt;c&gt;&quot;d&#39;')
   })
 })
+
+describe('code emails (password reset, verification) — wording and locale', () => {
+  const sent = () => mockSend.mock.calls[0][0] as { subject: string; html: string }
+
+  it('keeps the English password reset email outside a request', async () => {
+    await sendPasswordResetEmail({ email: 'user@example.com', code: '123456', userName: 'Giorgi' })
+
+    expect(sent().subject).toBe('Reset Your Password - ExtraTracker')
+    expect(sent().html).toContain('lang="en"')
+    expect(sent().html).toContain('Hi Giorgi,')
+    expect(sent().html).toContain('This code will expire in <strong>15 minutes</strong>.')
+    expect(sent().html).toContain('123456')
+  })
+
+  it('writes the password reset email in Georgian when the request locale is ka', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+
+    await sendPasswordResetEmail({ email: 'user@example.com', code: '123456' })
+
+    expect(sent().subject).toBe('პაროლის აღდგენა - ExtraTracker')
+    expect(sent().html).toContain('lang="ka"')
+    expect(sent().html).toContain('გამარჯობა!')
+    expect(sent().html).toContain('კოდი <strong>15 წუთში</strong> იწურება.')
+    expect(sent().html).not.toContain('Reset Your Password')
+  })
+
+  it('writes the email-change verification in Georgian when the request locale is ka', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+
+    await sendVerificationEmail({
+      email: 'new@example.com',
+      code: '654321',
+      purpose: 'email-change',
+    })
+
+    expect(sent().subject).toBe('ელფოსტის დადასტურება - ExtraTracker')
+    expect(sent().html).toContain('ცვლილების დასადასტურებლად')
+    expect(sent().html).not.toContain('Verify Your Email')
+  })
+
+  it('keeps the English sign-up verification by default and escapes the name', async () => {
+    await sendVerificationEmail({ email: 'user@example.com', code: '654321', userName: '<b>G</b>' })
+
+    expect(sent().subject).toBe('Verify Your Email - ExtraTracker')
+    expect(sent().html).toContain('Welcome to ExtraTracker!')
+    expect(sent().html).toContain('Hi &lt;b&gt;G&lt;/b&gt;,')
+    expect(sent().html).not.toContain('<b>G</b>')
+  })
+})

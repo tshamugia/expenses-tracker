@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getNextDueDate, isOverdue, toDateInputValue } from './date-helpers'
+import { ka } from 'date-fns/locale/ka'
+import { formatExpenseDate, getNextDueDate, isOverdue, toDateInputValue } from './date-helpers'
 
 const MONTHLY = 'RRULE:FREQ=MONTHLY;INTERVAL=1'
 const YEARLY = 'RRULE:FREQ=YEARLY;INTERVAL=1'
@@ -76,5 +77,15 @@ describe('day-granular dates in Tbilisi', () => {
     expect(isOverdue(null)).toBe(false)
     expect(isOverdue(undefined)).toBe(false)
     expect(isOverdue('2026-12-11T00:00:00.000Z', justAfterMidnight)).toBe(true)
+  })
+})
+
+describe('formatExpenseDate', () => {
+  it('defaults to English month names', () => {
+    expect(formatExpenseDate(new Date(2024, 0, 15))).toBe('Jan 15, 2024')
+  })
+
+  it('uses the given date-fns locale', () => {
+    expect(formatExpenseDate(new Date(2024, 0, 15), ka)).toContain('იან')
   })
 })

@@ -2,29 +2,15 @@
 
 import { motion } from 'framer-motion';
 import { CheckCircle2, TrendingUp, Bell, Calendar } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { FEATURES_ID } from '@/components/landing/links';
 
 const features = [
-  {
-    icon: Calendar,
-    title: 'Smart Scheduling',
-    description: 'Set recurring expenses and automatic payment reminders.',
-  },
-  {
-    icon: Bell,
-    title: 'Payment Alerts',
-    description: 'Get notified before payments are due so you never miss one.',
-  },
-  {
-    icon: TrendingUp,
-    title: 'Expense Tracking',
-    description: 'Track all your expenses in one place with detailed insights.',
-  },
-  {
-    icon: CheckCircle2,
-    title: 'Easy Management',
-    description: 'Manage payments with a beautiful, intuitive interface.',
-  },
-];
+  { icon: Calendar, key: 'scheduling' },
+  { icon: Bell, key: 'alerts' },
+  { icon: TrendingUp, key: 'tracking' },
+  { icon: CheckCircle2, key: 'management' },
+] as const;
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -47,8 +33,10 @@ const itemVariants = {
 };
 
 export function About() {
+  const t = useTranslations('Landing.features');
+
   return (
-    <section className="py-20 px-4 sm:px-6 lg:px-8 bg-slate-50">
+    <section id={FEATURES_ID} className="py-20 px-4 sm:px-6 lg:px-8 bg-slate-50">
       <div className="max-w-6xl mx-auto">
         <motion.div
           className="text-center mb-16"
@@ -58,10 +46,10 @@ export function About() {
           viewport={{ once: true }}
         >
           <h2 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-4">
-            Why Choose ExTracker?
+            {t('title')}
           </h2>
           <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            Take control of your finances with powerful features designed to make expense management simple and stress-free.
+            {t('subtitle')}
           </p>
         </motion.div>
 
@@ -72,11 +60,11 @@ export function About() {
           whileInView="visible"
           viewport={{ once: true }}
         >
-          {features.map((feature, index) => {
+          {features.map((feature) => {
             const Icon = feature.icon;
             return (
               <motion.div
-                key={index}
+                key={feature.key}
                 className="bg-white rounded-lg p-8 shadow-lg hover:shadow-xl transition-shadow"
                 variants={itemVariants}
               >
@@ -86,10 +74,10 @@ export function About() {
                   </div>
                   <div>
                     <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                      {feature.title}
+                      {t(`${feature.key}.title`)}
                     </h3>
                     <p className="text-slate-600">
-                      {feature.description}
+                      {t(`${feature.key}.description`)}
                     </p>
                   </div>
                 </div>

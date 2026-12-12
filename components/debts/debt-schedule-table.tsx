@@ -10,6 +10,7 @@
 
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -47,6 +48,7 @@ export function DebtScheduleTable({
   now = new Date(),
 }: DebtScheduleTableProps) {
   const t = useTranslations('DebtSchedule')
+  const dateLocale = useDateFnsLocale()
   const symbol = getCurrencySymbol(currency as Currency)
   const today = new Date(now)
   today.setHours(0, 0, 0, 0)
@@ -87,7 +89,7 @@ export function DebtScheduleTable({
               >
                 <td className="px-3 py-2">{item.seq}</td>
                 <td className="whitespace-nowrap px-3 py-2">
-                  {format(new Date(item.dueDate), 'dd MMM yyyy')}
+                  {format(new Date(item.dueDate), 'dd MMM yyyy', { locale: dateLocale })}
                 </td>
                 <td className="px-3 py-2 text-right">
                   {item.payment.toFixed(2)}

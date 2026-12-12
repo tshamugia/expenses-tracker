@@ -9,10 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { verifyResetCode, resetPasswordWithCode } from '@/lib/actions/password-reset-actions'
 
 export function ResetPasswordForm() {
   const router = useRouter()
+  const t = useTranslations('ResetPasswordForm')
+  const tRules = useTranslations('PasswordRules')
   const searchParams = useSearchParams()
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -38,14 +41,14 @@ export function ResetPasswordForm() {
       const result = await verifyResetCode(email, code)
 
       if (result.success) {
-        toast.success('Code verified!')
+        toast.success(t('codeVerified'))
         setStep('password')
       } else {
         toast.error(result.error)
       }
     } catch (error) {
       console.error('Error verifying code:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setIsLoading(false)
     }
@@ -55,12 +58,12 @@ export function ResetPasswordForm() {
     e.preventDefault()
 
     if (password !== confirmPassword) {
-      toast.error('Passwords do not match')
+      toast.error(tRules('mismatch'))
       return
     }
 
     if (password.length < 8) {
-      toast.error('Password must be at least 8 characters long')
+      toast.error(tRules('tooShort'))
       return
     }
 
@@ -70,8 +73,8 @@ export function ResetPasswordForm() {
       const result = await resetPasswordWithCode(email, code, password)
 
       if (result.success) {
-        toast.success('Password reset successfully!', {
-          description: 'You can now sign in with your new password.',
+        toast.success(t('resetDone'), {
+          description: t('resetDoneDescription'),
         })
         router.push('/login')
       } else {
@@ -79,17 +82,17 @@ export function ResetPasswordForm() {
       }
     } catch (error) {
       console.error('Error resetting password:', error)
-      toast.error('Something went wrong. Please try again.')
+      toast.error(t('genericError'))
     } finally {
       setIsLoading(false)
     }
   }
 
   const passwordRequirements = [
-    { label: 'At least 8 characters', met: password.length >= 8 },
-    { label: 'Contains uppercase letter', met: /[A-Z]/.test(password) },
-    { label: 'Contains lowercase letter', met: /[a-z]/.test(password) },
-    { label: 'Contains number', met: /[0-9]/.test(password) },
+    { label: tRules('length'), met: password.length >= 8 },
+    { label: tRules('uppercase'), met: /[A-Z]/.test(password) },
+    { label: tRules('lowercase'), met: /[a-z]/.test(password) },
+    { label: tRules('number'), met: /[0-9]/.test(password) },
   ]
 
   return (
@@ -110,12 +113,12 @@ export function ResetPasswordForm() {
             {step === 'code' ? <KeyRound className="h-8 w-8" /> : <Lock className="h-8 w-8" />}
           </motion.div>
           <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            {step === 'code' ? 'Enter Reset Code' : 'Set New Password'}
+            {step === 'code' ? t('codeTitle') : t('passwordTitle')}
           </CardTitle>
           <CardDescription className="text-base">
             {step === 'code'
-              ? `Enter the 6-digit code sent to ${email}`
-              : 'Choose a strong password for your account'}
+              ? t('codeDescription', { email })
+              : t('passwordDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -124,7 +127,7 @@ export function ResetPasswordForm() {
               {/* Email Field (read-only) */}
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-sm font-medium">
-                  Email Address
+                  {t('email')}
                 </Label>
                 <Input
                   id="email"
@@ -140,7 +143,7 @@ export function ResetPasswordForm() {
               {/* Code Field */}
               <div className="space-y-2">
                 <Label htmlFor="code" className="text-sm font-medium">
-                  Reset Code
+                  {t('code')}
                 </Label>
                 <Input
                   id="code"
@@ -153,7 +156,7 @@ export function ResetPasswordForm() {
                   required
                 />
                 <p className="text-xs text-muted-foreground">
-                  Check your email for the 6-digit code
+                  {t('codeHint')}
                 </p>
               </div>
 
@@ -169,7 +172,7 @@ export function ResetPasswordForm() {
                     className="mr-2 h-5 w-5 border-2 border-white border-t-transparent rounded-full"
                   />
                 ) : (
-                  'Verify Code'
+                  t('verifyCode')
                 )}
               </Button>
             </form>
@@ -178,14 +181,14 @@ export function ResetPasswordForm() {
               {/* Password Field */}
               <div className="space-y-2">
                 <Label htmlFor="password" className="text-sm font-medium">
-                  New Password
+                  {t('newPassword')}
                 </Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Enter new password"
+                    placeholder={t('newPasswordPlaceholder')}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="pl-10 pr-10 h-11"
@@ -228,14 +231,14 @@ export function ResetPasswordForm() {
               {/* Confirm Password Field */}
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword" className="text-sm font-medium">
-                  Confirm New Password
+                  {t('confirmPassword')}
                 </Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="confirmPassword"
                     type={showConfirmPassword ? 'text' : 'password'}
-                    placeholder="Confirm new password"
+                    placeholder={t('confirmPasswordPlaceholder')}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className="pl-10 pr-10 h-11"
@@ -263,7 +266,7 @@ export function ResetPasswordForm() {
                   {password === confirmPassword ? (
                     <>
                       <Check className="h-4 w-4" />
-                      Passwords match
+                      {tRules('match')}
                     </>
                   ) : (
                     <>
@@ -274,7 +277,7 @@ export function ResetPasswordForm() {
                           clipRule="evenodd"
                         />
                       </svg>
-                      Passwords do not match
+                      {tRules('mismatch')}
                     </>
                   )}
                 </motion.div>
@@ -292,7 +295,7 @@ export function ResetPasswordForm() {
                     className="mr-2 h-5 w-5 border-2 border-white border-t-transparent rounded-full"
                   />
                 ) : (
-                  'Reset Password'
+                  t('submit')
                 )}
               </Button>
             </form>
@@ -317,7 +320,7 @@ export function ResetPasswordForm() {
               >
                 <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              Your password is encrypted and secure
+              {tRules('secure')}
             </p>
           </motion.div>
         </CardContent>

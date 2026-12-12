@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/messages/en.json'
+import ka from '@/messages/ka.json'
 import type { SerializedScheduleItem } from '@/types/debt-types'
 import { DebtScheduleTable } from './debt-schedule-table'
 
@@ -30,10 +31,11 @@ const onRecordPayment = vi.fn()
 function renderTable(
   schedule: SerializedScheduleItem[],
   currentSeq: number | null,
-  now: Date
+  now: Date,
+  locale: 'en' | 'ka' = 'en'
 ) {
   return render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={locale === 'ka' ? ka : en}>
       <DebtScheduleTable
         schedule={schedule}
         currentSeq={currentSeq}
@@ -87,5 +89,16 @@ describe('DebtScheduleTable', () => {
 
     expect(screen.getByText('Paid')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('formats due dates with English month names in en', () => {
+    renderTable([row(1, new Date(2026, 0, 15), false)], 1, new Date(2026, 0, 1))
+    expect(screen.getByText('15 Jan 2026')).toBeInTheDocument()
+  })
+
+  it('formats due dates with Georgian month names in ka', () => {
+    renderTable([row(1, new Date(2026, 0, 15), false)], 1, new Date(2026, 0, 1), 'ka')
+    expect(screen.getByText('15 იან 2026')).toBeInTheDocument()
+    expect(screen.queryByText('15 Jan 2026')).not.toBeInTheDocument()
   })
 })

@@ -13,6 +13,7 @@ import {
 } from '@/lib/actions/payment-card-actions'
 import type { PaymentCardListItem } from '@/types/payment-card-types'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 
 interface PaymentsPageProps {
   cards: PaymentCardListItem[]
@@ -20,6 +21,7 @@ interface PaymentsPageProps {
 }
 
 export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps) {
+  const t = useTranslations('Payments')
   const [cards, setCards] = useState<PaymentCardListItem[]>(initialCards)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingCard, setEditingCard] = useState<PaymentCardListItem | null>(null)
@@ -47,14 +49,14 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
           },
           ...prev,
         ])
-        toast.success('Payment card added successfully')
+        toast.success(t('added'))
         setIsFormOpen(false)
       } else {
-        toast.error(result.error || 'Failed to add payment card')
+        toast.error(result.error || t('addFailed'))
       }
     } catch (error) {
       console.error('Error creating payment card:', error)
-      toast.error('An unexpected error occurred')
+      toast.error(t('unexpectedError'))
     } finally {
       setIsLoading(false)
     }
@@ -85,22 +87,22 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
               : card
           )
         )
-        toast.success('Payment card updated successfully')
+        toast.success(t('updated'))
         setIsFormOpen(false)
         setEditingCard(null)
       } else {
-        toast.error(result.error || 'Failed to update payment card')
+        toast.error(result.error || t('updateFailed'))
       }
     } catch (error) {
       console.error('Error updating payment card:', error)
-      toast.error('An unexpected error occurred')
+      toast.error(t('unexpectedError'))
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleDeleteCard = async (card: PaymentCardListItem) => {
-    if (!confirm(`Are you sure you want to delete the card ending in ${card.lastFourDigits}?`)) {
+    if (!confirm(t('deleteConfirm', { lastFour: card.lastFourDigits }))) {
       return
     }
 
@@ -110,13 +112,13 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
       if (result.success) {
         // Remove card from the list
         setCards((prev) => prev.filter((c) => c.id !== card.id))
-        toast.success('Payment card deleted successfully')
+        toast.success(t('deleted'))
       } else {
-        toast.error(result.error || 'Failed to delete payment card')
+        toast.error(result.error || t('deleteFailed'))
       }
     } catch (error) {
       console.error('Error deleting payment card:', error)
-      toast.error('An unexpected error occurred')
+      toast.error(t('unexpectedError'))
     }
   }
 
@@ -144,10 +146,10 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-              Payment Cards
+              {t('title')}
             </h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 sm:text-base">
-              Manage your credit and debit cards for expense tracking
+              {t('subtitle')}
             </p>
           </div>
           <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="w-full sm:w-auto">
@@ -156,7 +158,7 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
               className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white shadow-lg hover:shadow-xl transition-all sm:w-auto"
             >
               <Plus className="mr-2 h-4 w-4" />
-              Add Card
+              {t('addCard')}
             </Button>
           </motion.div>
         </div>
@@ -173,7 +175,7 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-blue-100">Total Cards</p>
+                  <p className="text-sm font-medium text-blue-100">{t('totalCards')}</p>
                   <p className="mt-2 text-3xl font-bold">{totalCards}</p>
                 </div>
                 <div className="rounded-lg bg-white/20 p-3">
@@ -191,7 +193,7 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-purple-100">Linked Expenses</p>
+                  <p className="text-sm font-medium text-purple-100">{t('linkedExpenses')}</p>
                   <p className="mt-2 text-3xl font-bold">{totalExpenses}</p>
                 </div>
                 <div className="rounded-lg bg-white/20 p-3">
@@ -209,12 +211,12 @@ export function PaymentsPage({ cards: initialCards, userId }: PaymentsPageProps)
                 className="rounded-xl bg-gradient-to-br from-green-500 to-green-600 p-6 text-white shadow-lg"
               >
                 <div>
-                  <p className="text-sm font-medium text-green-100">Most Used</p>
+                  <p className="text-sm font-medium text-green-100">{t('mostUsed')}</p>
                   <p className="mt-2 text-lg font-bold">
                     {mostUsedCard.nickname || `${mostUsedCard.cardBrand} ••${mostUsedCard.lastFourDigits}`}
                   </p>
                   <p className="mt-1 text-sm text-green-100">
-                    {mostUsedCard.expenseCount} {mostUsedCard.expenseCount === 1 ? 'expense' : 'expenses'}
+                    {t('expenseCount', { count: mostUsedCard.expenseCount ?? 0 })}
                   </p>
                 </div>
               </motion.div>

@@ -2,9 +2,11 @@ import { VerifyEmailForm } from '@/components/auth/verify-email-form'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useTranslations } from 'next-intl'
 import { Suspense } from 'react'
 
 export default function VerifyEmailPage() {
+  const t = useTranslations('AuthPages')
   return (
     <div className="min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-purple-50">
       {/* Animated background elements */}
@@ -19,7 +21,7 @@ export default function VerifyEmailPage() {
         <Link href="/login">
           <Button variant="ghost" className="gap-2 hover:bg-white/50">
             <ArrowLeft className="h-4 w-4" />
-            Back to Login
+            {t('backToLogin')}
           </Button>
         </Link>
       </div>
