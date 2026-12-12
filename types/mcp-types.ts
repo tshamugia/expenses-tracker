@@ -12,6 +12,8 @@ export interface McpPrincipal {
   userId: string
   scopes: string[]
   tokenId: string
+  /** Token name (PAT label or the OAuth client's name) — for the activity log only. */
+  tokenName?: string
 }
 
 /** What the Settings UI shows for each token (never the raw secret). */
@@ -45,4 +47,28 @@ export interface ConnectedAppItem {
   scopes: string[]
   lastUsedAt: Date | null
   createdAt: Date
+}
+
+/** One row of the "Claude activity" log (AuditLog) shown in Settings. */
+export interface ActivityItem {
+  id: string
+  /** "CLAUDE" for MCP tool calls, "USER" for in-app decisions on Claude proposals. */
+  actor: string
+  /** MCP tool name, e.g. "add_transaction". */
+  action: string
+  clientName: string | null
+  /** Redacted summary of the tool input. */
+  payload: unknown
+  result: string
+  message: string | null
+  createdAt: Date
+}
+
+/** A page (1-based) of the activity log, newest first. */
+export interface ActivityPage {
+  items: ActivityItem[]
+  page: number
+  pageSize: number
+  total: number
+  hasMore: boolean
 }

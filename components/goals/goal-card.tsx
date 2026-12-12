@@ -12,6 +12,7 @@
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,7 @@ export function GoalCard({
   isLast,
 }: GoalCardProps) {
   const t = useTranslations('Goals')
+  const dateLocale = useDateFnsLocale()
   const { goal, progress } = item
   const symbol = getCurrencySymbol(goal.currency as Currency)
   const percent = Math.round(progress.percent)
@@ -123,7 +125,7 @@ export function GoalCard({
           <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
             {t('behindAdvice', {
               amount: `${progress.behindAdvice.increaseMonthlyBy.toFixed(0)}${symbol}`,
-              date: format(new Date(progress.behindAdvice.orMoveDateTo), 'MMM yyyy'),
+              date: format(new Date(progress.behindAdvice.orMoveDateTo), 'MMM yyyy', { locale: dateLocale }),
             })}
           </p>
         )}
@@ -131,7 +133,7 @@ export function GoalCard({
         {progress.status !== 'behind' && progress.projectedDate && (
           <p className="text-xs text-muted-foreground">
             {t('projected')}:{' '}
-            {format(new Date(progress.projectedDate), 'MMM yyyy')}
+            {format(new Date(progress.projectedDate), 'MMM yyyy', { locale: dateLocale })}
           </p>
         )}
 

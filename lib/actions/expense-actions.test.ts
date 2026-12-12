@@ -7,6 +7,7 @@ const { mockAuth, mockSvc } = vi.hoisted(() => ({
     updateExpenseForUser: vi.fn(),
     deleteExpenseForUser: vi.fn(),
     markExpensePaidForUser: vi.fn(),
+    skipExpensePaymentForUser: vi.fn(),
     getExpensesForUser: vi.fn(),
   },
 }))
@@ -19,6 +20,7 @@ import {
   deleteExpense,
   getExpenses,
   markExpensePaid,
+  skipExpensePayment,
   updateExpense,
 } from './expense-actions'
 
@@ -50,6 +52,11 @@ describe('expense Server Actions take the user from the session', () => {
     expect(mockSvc.markExpensePaidForUser).toHaveBeenCalledWith(ME, 'exp-1')
   })
 
+  it('skipExpensePayment uses the session user', async () => {
+    await skipExpensePayment('exp-1')
+    expect(mockSvc.skipExpensePaymentForUser).toHaveBeenCalledWith(ME, 'exp-1')
+  })
+
   it('getExpenses reads the session user', async () => {
     await getExpenses()
     expect(mockSvc.getExpensesForUser).toHaveBeenCalledWith(ME)
@@ -64,6 +71,7 @@ describe('expense Server Actions reject requests without a session', () => {
     ['updateExpense', () => updateExpense('exp-1', { title: 'x' })],
     ['deleteExpense', () => deleteExpense('exp-1')],
     ['markExpensePaid', () => markExpensePaid('exp-1')],
+    ['skipExpensePayment', () => skipExpensePayment('exp-1')],
     ['getExpenses', () => getExpenses()],
   ])('%s returns Unauthorized and never reaches the service', async (_name, call) => {
     const result = await call()

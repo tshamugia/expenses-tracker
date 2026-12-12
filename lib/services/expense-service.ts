@@ -7,262 +7,24 @@
  * the MCP tools call these functions with the token's userId.
  * - Handle business rules and data operations
  * - Transform data for UI consumption
- * - Calculate derived values (stats, status flags)
- * - Call Data Access Layer (lib/db/expense-queries.ts)
  */
 
-import { cache } from 'react'
 import type { EntrySource } from '@/types/transaction-types'
-import {
-  findExpensesByUserId,
-  findExpensesWithFilters,
-  findExpenseById,
-  findExpensesByDateRange,
-  findOverdueExpenses,
-  findExpenseCategories,
-} from '@/lib/db/expense-queries'
-import { isOverdue, getNextDueDate } from '@/lib/utils/date-helpers'
 import type {
-  DashboardData,
-  ExpenseListItem,
-  ExpenseFilters,
-  ExpenseWithPayments,
   SerializedExpenseWithPayments,
   SerializedExpenseWithRelations,
-  CategoryData,
 } from '@/types/expense-types'
-
-/**
- * Get dashboard data for a user
- * Business logic: Calculate stats, add status flags, get upcoming expenses, and category breakdown
- */
-export const getDashboardData = cache(
-  async (userId: string): Promise<DashboardData> => {
-    try {
-      // Call data access layer - get all expenses for full analytics
-      const allExpenses = await findExpensesByUserId(userId)
-
-      // Business logic: Transform to view models with computed fields
-      const expenseItems: ExpenseListItem[] = allExpenses.map((expense) => {
-        const latestPayment = expense.payments[0]
-        const isPaid = latestPayment?.paid ?? false
-        const nextDueDate = expense.nextDueDate
-        const overdueStatus = isOverdue(nextDueDate)
-
-        return {
-          id: expense.id,
-          title: expense.title,
-          amount: Number(expense.amount),
-          currency: expense.currency,
-          category: expense.category,
-          icon: expense.icon,
-          nextDueDate,
-          isOverdue: !isPaid && overdueStatus,
-          isPaid,
-          isRecurring: expense.isRecurring,
-          recurrenceRule: expense.recurrenceRule,
-          paymentCard: expense.paymentCard
-            ? {
-                id: expense.paymentCard.id,
-                nickname: expense.paymentCard.nickname,
-                lastFourDigits: expense.paymentCard.lastFourDigits,
-                cardBrand: expense.paymentCard.cardBrand,
-                color: expense.paymentCard.color,
-              }
-            : null,
-        }
-      })
-
-      // Business logic: Calculate aggregated stats with count
-      const stats = expenseItems.reduce(
-        (acc, expense) => {
-          const amount = expense.amount
-          acc.total += amount
-          acc.count += 1
-
-          if (expense.isPaid) {
-            acc.paid += amount
-          } else if (expense.isOverdue) {
-            acc.overdue += amount
-          } else {
-            acc.pending += amount
-          }
-
-          return acc
-        },
-        { total: 0, paid: 0, pending: 0, overdue: 0, count: 0 }
-      )
-
-      // Business logic: Filter upcoming expenses (not paid, not overdue, has due date within next 30 days)
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const thirtyDaysFromNow = new Date(today)
-      thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30)
-
-      const upcomingExpenses = expenseItems
-        .filter((expense) => {
-          if (expense.isPaid || expense.isOverdue || !expense.nextDueDate) return false
-          const dueDate = new Date(expense.nextDueDate)
-          return dueDate >= today && dueDate <= thirtyDaysFromNow
-        })
-        .sort((a, b) => {
-          const dateA = a.nextDueDate ? new Date(a.nextDueDate).getTime() : 0
-          const dateB = b.nextDueDate ? new Date(b.nextDueDate).getTime() : 0
-          return dateA - dateB
-        })
-        .slice(0, 5) // Limit to 5 upcoming expenses
-
-      // Business logic: Calculate category breakdown
-      const categoryMap = new Map<string, { amount: number; count: number }>()
-
-      expenseItems.forEach((expense) => {
-        const category = expense.category || 'Uncategorized'
-        const existing = categoryMap.get(category) || { amount: 0, count: 0 }
-        categoryMap.set(category, {
-          amount: existing.amount + expense.amount,
-          count: existing.count + 1,
-        })
-      })
-
-      const categoryData: CategoryData[] = Array.from(categoryMap.entries())
-        .map(([category, data]) => ({
-          category,
-          amount: data.amount,
-          count: data.count,
-        }))
-        .sort((a, b) => b.amount - a.amount)
-
-      return {
-        expenses: expenseItems.slice(0, 10), // Recent 10 for display
-        stats,
-        upcomingExpenses,
-        categoryData,
-      }
-    } catch (error) {
-      console.error('Error in getDashboardData:', error)
-      // Business logic: Return safe fallback
-      return {
-        expenses: [],
-        stats: { total: 0, paid: 0, pending: 0, overdue: 0, count: 0 },
-        upcomingExpenses: [],
-        categoryData: [],
-      }
-    }
-  }
-)
-
-/**
- * Get all expenses for a user with optional filters
- */
-export const getUserExpenses = cache(
-  async (
-    userId: string,
-    filters?: ExpenseFilters
-  ): Promise<ExpenseWithPayments[]> => {
-    try {
-      const expenses = await findExpensesWithFilters(userId, filters)
-      return expenses
-    } catch (error) {
-      console.error('Error in getUserExpenses:', error)
-      return []
-    }
-  }
-)
-
-/**
- * Get a single expense by ID
- */
-export const getExpenseById = cache(
-  async (expenseId: string): Promise<ExpenseWithPayments | null> => {
-    try {
-      const expense = await findExpenseById(expenseId)
-      return expense
-    } catch (error) {
-      console.error('Error in getExpenseById:', error)
-      return null
-    }
-  }
-)
-
-/**
- * Get upcoming payments for a user (due within next N days)
- * Business logic: Calculate date range, filter unpaid
- */
-export const getUpcomingPayments = cache(
-  async (userId: string, daysAhead: number = 7) => {
-    try {
-      // Business logic: Calculate date range
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-
-      const futureDate = new Date(today)
-      futureDate.setDate(futureDate.getDate() + daysAhead)
-
-      // Call data access layer
-      const expenses = await findExpensesByDateRange(userId, today, futureDate)
-
-      return expenses
-    } catch (error) {
-      console.error('Error in getUpcomingPayments:', error)
-      return []
-    }
-  }
-)
-
-/**
- * Get overdue expenses for a user
- * Business logic: Filter out paid expenses
- */
-export const getOverdueExpenses = cache(async (userId: string) => {
-  try {
-    // Business logic: Calculate today's date
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-
-    // Call data access layer
-    const expenses = await findOverdueExpenses(userId, today)
-
-    // Business logic: Filter out paid expenses
-    const overdueExpenses = expenses.filter(
-      (expense) => !expense.payments[0]?.paid
-    )
-
-    return overdueExpenses
-  } catch (error) {
-    console.error('Error in getOverdueExpenses:', error)
-    return []
-  }
-})
-
-/**
- * Get expense categories for a user (for filter dropdown)
- * Business logic: Extract and sort unique categories
- */
-export const getExpenseCategories = cache(
-  async (userId: string): Promise<string[]> => {
-    try {
-      // Call data access layer - Prisma returns array of {category: string} objects
-      const categoryObjects = await findExpenseCategories(userId)
-
-      // Business logic: Extract category strings and sort
-      const categories = categoryObjects
-        .map((item) => item.category)
-        .filter((c): c is string => c !== null)
-        .sort()
-
-      return categories
-    } catch (error) {
-      console.error('Error in getExpenseCategories:', error)
-      return []
-    }
-  }
-)
 
 // CRUD Operations with Prisma
 import { revalidatePath } from 'next/cache'
 import prisma from '@/lib/db/prisma'
 import { notifyPastOrOverdueExpense } from '@/lib/services/notification-service'
 import { getDefaultCurrency } from '@/lib/services/spend-status-service'
+import {
+  ensureRecurringPaymentsForUser,
+  openPaymentWhere,
+  syncExpensePayments,
+} from '@/lib/services/recurring-payments'
 
 /**
  * Create a new expense
@@ -461,7 +223,7 @@ export async function updateExpenseForUser(
     const pendingPayment =
       input.amount !== undefined || input.nextDueDate !== undefined
         ? await prisma.payment.findFirst({
-            where: { expenseId: id, paid: false },
+            where: openPaymentWhere(id),
             orderBy: { dueDate: 'asc' },
           })
         : null
@@ -515,10 +277,25 @@ export async function updateExpenseForUser(
       },
     })
 
+    // A new due date restarts a recurring schedule from that date, and turning
+    // recurrence off ends it: the other open occurrences were generated for
+    // the old schedule and are dropped (paid and skipped ones stay); the next
+    // page load / cron fills the schedule again.
+    const staleOccurrences =
+      pendingPayment &&
+      existingExpense.isRecurring &&
+      (dueDateChanged || input.isRecurring === false)
+        ? prisma.payment.deleteMany({
+            where: { ...openPaymentWhere(id), id: { not: pendingPayment.id } },
+          })
+        : null
+
     // Expense and its current Payment change together or not at all; the
     // payment write goes first so the returned expense includes it.
     const expense = paymentWrite
-      ? (await prisma.$transaction([paymentWrite, expenseWrite]))[1]
+      ? staleOccurrences
+        ? (await prisma.$transaction([staleOccurrences, paymentWrite, expenseWrite]))[2]
+        : (await prisma.$transaction([paymentWrite, expenseWrite]))[1]
       : await expenseWrite
 
     // Revalidate pages
@@ -610,12 +387,9 @@ export async function markExpensePaidForUser(
       }
     }
 
-    // Business logic: Find the latest unpaid payment
+    // Business logic: Find the earliest open (unpaid, not skipped) payment
     const payment = await prisma.payment.findFirst({
-      where: {
-        expenseId,
-        paid: false,
-      },
+      where: openPaymentWhere(expenseId),
       orderBy: {
         dueDate: 'asc',
       },
@@ -643,7 +417,7 @@ export async function markExpensePaidForUser(
     // as unpaid) writes one ledger entry, not two.
     const claimed = await prisma.$transaction(async (tx) => {
       const { count } = await tx.payment.updateMany({
-        where: { id: payment.id, paid: false },
+        where: { id: payment.id, paid: false, skippedAt: null },
         data: {
           paid: true,
           paidAt: new Date(),
@@ -673,42 +447,11 @@ export async function markExpensePaidForUser(
       }
     }
 
-    // Business logic: For recurring expenses, roll the schedule forward.
-    // Advance the expense's nextDueDate by one recurrence interval and create
-    // the next unpaid payment so the cycle continues automatically.
+    // Business logic: For recurring expenses, keep the schedule filled: the
+    // next occurrence (and any month that came due meanwhile) gets its Payment
+    // and the expense's nextDueDate moves to the earliest open one.
     if (expense.isRecurring) {
-      const baseDate = payment.dueDate ?? expense.nextDueDate
-      // Keep month-end bills on their original day (Jan 31 → Feb 28 → Mar 31)
-      const nextDueDate = baseDate
-        ? getNextDueDate(baseDate, expense.recurrenceRule, expense.startDate?.getDate())
-        : null
-
-      if (nextDueDate) {
-        // Guard against duplicate future payments (e.g. double-clicks)
-        const existingNext = await prisma.payment.findFirst({
-          where: {
-            expenseId,
-            paid: false,
-            dueDate: nextDueDate,
-          },
-        })
-
-        if (!existingNext) {
-          await prisma.payment.create({
-            data: {
-              expenseId,
-              dueDate: nextDueDate,
-              amount: expense.amount,
-              paid: false,
-            },
-          })
-        }
-
-        await prisma.expense.update({
-          where: { id: expenseId },
-          data: { nextDueDate },
-        })
-      }
+      await prisma.$transaction((tx) => syncExpensePayments(tx, expense))
     }
 
     // Fetch updated expense
@@ -741,12 +484,92 @@ export async function markExpensePaidForUser(
 }
 
 /**
+ * Skip the current occurrence of a recurring bill ("not this month").
+ * Business logic: the earliest open Payment is marked skipped (not paid, so no
+ * ledger entry), and the schedule moves on to the next occurrence.
+ */
+export async function skipExpensePaymentForUser(
+  userId: string,
+  expenseId: string
+): Promise<ActionResult<SerializedExpenseWithPayments>> {
+  try {
+    // SECURITY: Verify expense belongs to user
+    const expense = await prisma.expense.findFirst({
+      where: { id: expenseId, userId },
+    })
+
+    if (!expense) {
+      return { success: false, error: 'Expense not found or access denied' }
+    }
+
+    // Only a recurring bill has a "next time" to move on to; a one-off bill is
+    // deleted instead
+    if (!expense.isRecurring) {
+      return { success: false, error: 'Only a recurring payment can be skipped' }
+    }
+
+    const payment = await prisma.payment.findFirst({
+      where: openPaymentWhere(expenseId),
+      orderBy: { dueDate: 'asc' },
+    })
+
+    if (!payment) {
+      return { success: false, error: 'No unpaid payment found' }
+    }
+
+    // Claimed conditionally, so a payment paid or skipped meanwhile (double
+    // click, another tab) is not touched twice
+    const { count } = await prisma.payment.updateMany({
+      where: { id: payment.id, paid: false, skippedAt: null },
+      data: { skippedAt: new Date() },
+    })
+
+    if (count === 0) {
+      return { success: false, error: 'This payment is already paid or skipped' }
+    }
+
+    // Next occurrence (created if missing) becomes the expense's due date
+    await prisma.$transaction((tx) => syncExpensePayments(tx, expense))
+
+    const expenseWithPayments = await prisma.expense.findUnique({
+      where: { id: expenseId },
+      include: { payments: { orderBy: { dueDate: 'desc' } } },
+    })
+
+    revalidatePath('/expenses')
+    revalidatePath('/dashboard')
+
+    const serialized: SerializedExpenseWithPayments = {
+      ...expenseWithPayments!,
+      amount: Number(expenseWithPayments!.amount),
+      payments: expenseWithPayments!.payments.map((p) => ({ ...p, amount: Number(p.amount) })),
+    }
+
+    return { success: true, data: serialized }
+  } catch (error) {
+    console.error('Error skipping expense payment:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to skip the payment',
+    }
+  }
+}
+
+/**
  * Get all expenses for a user (for the expenses page)
  * Business logic: Fetch with payments, transform to ExpenseWithPayments[]
  */
 export async function getExpensesForUser(
   userId: string
 ): Promise<ActionResult<SerializedExpenseWithRelations[]>> {
+  // Give every recurring bill its due and next Payment, paid or not, before
+  // the Fixed tab reads them. A failure here must not hide the list.
+  try {
+    await ensureRecurringPaymentsForUser(userId)
+  } catch (error) {
+    console.error('Error filling recurring payments:', error)
+  }
+
   try {
     const expenses = await prisma.expense.findMany({
       where: { userId },

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -19,6 +20,7 @@ interface BeforeInstallPromptEvent extends Event {
  * the app is installable and not already running as an installed PWA.
  */
 export function InstallPrompt() {
+  const t = useTranslations('Header')
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export function InstallPrompt() {
   return (
     <Button variant="outline" size="sm" onClick={handleInstall}>
       <Download className="h-4 w-4 sm:mr-2" />
-      <span className="hidden sm:inline">Install</span>
+      <span className="hidden sm:inline">{t('install')}</span>
     </Button>
   )
 }

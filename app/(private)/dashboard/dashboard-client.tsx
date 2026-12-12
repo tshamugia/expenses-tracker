@@ -10,6 +10,7 @@
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Landmark, Sparkles, Target } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -27,9 +28,10 @@ interface DashboardClientProps {
 
 export function DashboardClient({ data }: DashboardClientProps) {
   const t = useTranslations('Dashboard')
+  const dateLocale = useDateFnsLocale()
   const tp = useTranslations('Plan')
   const cur = data.defaultCurrency
-  const fmtMonth = (d: Date | string | null) => (d ? format(new Date(d), 'MMM yyyy') : null)
+  const fmtMonth = (d: Date | string | null) => (d ? format(new Date(d), 'MMM yyyy', { locale: dateLocale }) : null)
 
   return (
     <div className="space-y-6">
@@ -192,7 +194,7 @@ export function DashboardClient({ data }: DashboardClientProps) {
                 <p className="text-sm text-muted-foreground">
                   {t('nextPayment', {
                     amount: formatCurrency(data.debts.nextPayment.amount, data.debts.nextPayment.currency),
-                    date: format(new Date(data.debts.nextPayment.dueDate), 'd MMM'),
+                    date: format(new Date(data.debts.nextPayment.dueDate), 'd MMM', { locale: dateLocale }),
                   })}
                 </p>
               )}

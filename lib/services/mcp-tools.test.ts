@@ -60,6 +60,10 @@ const mockData = vi.hoisted(() => {
 
 vi.mock('@/lib/services/mcp-data', () => mockData)
 
+const { mockAudit } = vi.hoisted(() => ({ mockAudit: vi.fn() }))
+vi.mock('@/lib/services/mcp-audit', () => ({ recordMcpAudit: mockAudit }))
+
+import { OutcomeError } from './outcome'
 import {
   DESTRUCTIVE_TOOLS,
   errorResult,
@@ -205,6 +209,86 @@ describe('guard', () => {
     })({}, READ_CTX)
     expect(r).toEqual(errorResult('engine failed'))
     spy.mockRestore()
+  })
+})
+
+describe('guard — audit log of writes', () => {
+  const NAMED_CTX: ToolContext = {
+    http: { authInfo: { extra: { userId: 'user-a', scopes: ['read', 'write'], tokenId: 't1', tokenName: 'Claude' } } },
+  }
+
+  it('carries the token name through the principal when present', () => {
+    expect(principalFromContext(NAMED_CTX)).toEqual({
+      userId: 'user-a',
+      scopes: ['read', 'write'],
+      tokenId: 't1',
+      tokenName: 'Claude',
+    })
+  })
+
+  it('records a successful write with user, token, client name, tool and input', async () => {
+    const handler = vi.fn().mockResolvedValue({ id: 'tx-1' })
+    await guard(handler, { write: true, tool: 'add_transaction' })({ amount: 45 }, NAMED_CTX)
+    expect(mockAudit).toHaveBeenCalledTimes(1)
+    expect(mockAudit).toHaveBeenCalledWith({
+      userId: 'user-a',
+      action: 'add_transaction',
+      tokenId: 't1',
+      clientName: 'Claude',
+      input: { amount: 45 },
+      result: 'SUCCESS',
+      message: undefined,
+    })
+  })
+
+  it('records a write refused for a missing scope as REJECTED without running it', async () => {
+    const handler = vi.fn()
+    await guard(handler, { write: true, tool: 'add_transaction' })({ amount: 45 }, READ_CTX)
+    expect(handler).not.toHaveBeenCalled()
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'add_transaction', result: 'REJECTED', clientName: null })
+    )
+  })
+
+  it('records expected rejections as REJECTED and unexpected failures as ERROR', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await guard(
+      async () => {
+        throw new OutcomeError('Goal not found')
+      },
+      { write: true, tool: 'contribute_to_goal' }
+    )({}, WRITE_CTX)
+    expect(mockAudit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ result: 'REJECTED', message: 'Goal not found' })
+    )
+
+    await guard(
+      async () => {
+        throw new Error('db down')
+      },
+      { write: true, tool: 'contribute_to_goal' }
+    )({}, WRITE_CTX)
+    expect(mockAudit).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'ERROR', message: 'db down' }))
+    spy.mockRestore()
+  })
+
+  it('does not log reads or calls without a principal', async () => {
+    await guard(vi.fn().mockResolvedValue({}))({}, READ_CTX)
+    await guard(vi.fn(), { write: true, tool: 'add_transaction' })({}, ANON_CTX)
+    expect(mockAudit).not.toHaveBeenCalled()
+  })
+
+  it('every registered write tool is audited under its own name; read tools are not', async () => {
+    const tools = captureTools()
+    for (const name of WRITE_TOOLS) await tools.get(name)!.cb({}, READ_CTX)
+    expect(mockAudit.mock.calls.map((c) => c[0].action).sort()).toEqual([...WRITE_TOOLS].sort())
+
+    mockAudit.mockClear()
+    for (const fn of Object.values(mockData)) {
+      if (typeof fn === 'function') fn.mockResolvedValue({ ok: true, data: {} })
+    }
+    await tools.get('get_dashboard')!.cb({}, READ_CTX)
+    expect(mockAudit).not.toHaveBeenCalled()
   })
 })
 

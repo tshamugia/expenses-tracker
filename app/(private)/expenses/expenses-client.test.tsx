@@ -7,6 +7,7 @@ vi.mock('@/lib/actions/expense-actions', () => ({
   updateExpense: vi.fn(),
   deleteExpense: vi.fn(),
   markExpensePaid: vi.fn(),
+  skipExpensePayment: vi.fn(),
 }))
 vi.mock('@/components/expenses/expenses-page', () => ({ ExpensesPage: () => null }))
 
@@ -58,5 +59,41 @@ describe('transformExpense — overdue is day-granular', () => {
 
   it('never flags an expense without a due date', () => {
     expect(transformExpense(expense(null)).isOverdue).toBe(false)
+  })
+})
+
+// Issue #51 — a recurring bill with a missed month has two open payments due
+describe('transformExpense — dueCount', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 12, 10, 0))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const withPayments = (payments: object[]) =>
+    ({
+      ...expense(new Date(2026, 10, 5)),
+      payments,
+    }) as unknown as SerializedExpenseWithRelations
+
+  it('counts open payments due by today, not paid, skipped or future ones', () => {
+    const item = transformExpense(
+      withPayments([
+        { paid: false, skippedAt: null, dueDate: new Date(2027, 0, 5) }, // next, not due yet
+        { paid: false, skippedAt: null, dueDate: new Date(2026, 11, 5) }, // this month
+        { paid: false, skippedAt: null, dueDate: new Date(2026, 10, 5) }, // missed month
+        { paid: false, skippedAt: new Date(), dueDate: new Date(2026, 9, 5) }, // skipped
+        { paid: true, skippedAt: null, dueDate: new Date(2026, 8, 5) },
+      ])
+    )
+    expect(item.dueCount).toBe(2)
+    expect(item.isOverdue).toBe(true)
+  })
+
+  it('is 0 when the next payment is not due yet', () => {
+    const item = transformExpense(
+      withPayments([{ paid: false, skippedAt: null, dueDate: new Date(2026, 11, 20) }])
+    )
+    expect(item.dueCount).toBe(0)
   })
 })

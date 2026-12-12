@@ -49,8 +49,9 @@ Claude client ──(MCP Streamable HTTP, Authorization: Bearer ext_mcp_…)─�
 | OAuth route handlers | `app/.well-known/oauth-authorization-server`, `app/.well-known/oauth-protected-resource/[[...resource]]`, `app/api/oauth/{register,token,revoke}` |
 | Consent screen + Server Actions | `app/oauth/authorize/page.tsx`, `components/oauth/consent-form.tsx`, `lib/actions/mcp-oauth-actions.ts` |
 | Settings UI (bilingual, namespaces `McpTokens`, `OAuthConsent`) | `components/settings/mcp-tokens-settings.tsx` |
+| Audit log (write tool calls) + activity query | `lib/services/mcp-audit.ts`, `lib/actions/mcp-activity-actions.ts`, `components/settings/claude-activity-settings.tsx` |
 | Types | `types/mcp-types.ts` |
-| Prisma models | `McpAccessToken`, `McpOAuthClient`, `McpOAuthAuthorizationCode`, `McpOAuthGrant` in `prisma/schema.prisma` |
+| Prisma models | `McpAccessToken`, `McpOAuthClient`, `McpOAuthAuthorizationCode`, `McpOAuthGrant`, `AuditLog` in `prisma/schema.prisma` |
 
 Packages: `mcp-handler@^2`, `@modelcontextprotocol/server@^2`, `zod@^4`.
 (`mcp-handler` 2.x is built on MCP SDK v2; the 1.x `@modelcontextprotocol/sdk`
@@ -281,6 +282,31 @@ listed in `DESTRUCTIVE_TOOLS` (`lib/services/mcp-tools.ts`).
 
 ---
 
+## 3b. Safety layer — audit log (Phase 5)
+
+Every call of a **write** tool is recorded in the `AuditLog` table (migration
+`20261212180000_add_mcp_audit_log`, additive) by `guard()` in
+`lib/services/mcp-tools.ts` → `recordMcpAudit` (`lib/services/mcp-audit.ts`):
+
+| Column | Content |
+|---|---|
+| `userId` | the token's owner |
+| `actor` | `CLAUDE` for MCP calls (`USER` is reserved for in-app decisions on Claude proposals) |
+| `action` | the tool name, e.g. `add_transaction` |
+| `tokenId`, `clientName` | the access token's id and its name (PAT label or the OAuth client's name) — never the secret |
+| `payload` | redacted, size-capped summary of the input: keys that can carry secrets (`cardNumber`, `cvv`, `password`, `token`, `secret`, …) become `"[redacted]"`; strings are cut at 200 chars, arrays at 20 items, nesting at 3 levels |
+| `result` | `SUCCESS`, `REJECTED` (missing `write` scope, validation / ownership / state refusal), `ERROR` (unexpected failure) or `PENDING_CONFIRMATION` |
+| `message` | rejection / error reason (≤ 300 chars) |
+
+Read tools are not logged (they change nothing and would drown the log). A
+failure to write the audit row is logged to the console and never fails the
+tool call. The log is shown to the user in **Settings → Claude activity**
+(`components/settings/claude-activity-settings.tsx`, namespace
+`ClaudeActivity`), 20 rows per page, newest first, through the session-scoped
+Server Action `listClaudeActivity(page)` (`lib/actions/mcp-activity-actions.ts`).
+
+---
+
 ## 4. Environment
 
 ```bash
@@ -365,6 +391,7 @@ curl -s -X POST https://<host>/api/mcp -H "Authorization: Bearer ext_mcp_…" \
 | `app/api/oauth/token/route.test.ts`, `register/route.test.ts`, `app/.well-known/oauth-authorization-server/route.test.ts` | grant dispatch, RFC 6749 error bodies, per-address rate limiting, CORS, discovery documents |
 | `lib/actions/mcp-oauth-actions.test.ts` | auth rejection, re-validation of raw params, write withheld, deny → access_denied, connected-apps ownership |
 | `components/oauth/consent-form.test.tsx` | client/host/permissions rendering, loopback warning, approve with/without write, deny, error state |
+| `lib/services/mcp-audit.test.ts`, `lib/actions/mcp-activity-actions.test.ts`, `components/settings/claude-activity-settings.test.tsx` | payload redaction and caps, audit write never throws, activity pagination + user scoping, session-only action, activity list rendering and paging; `mcp-tools.test.ts` also checks every write tool is audited with its outcome and reads are not |
 | `lib/utils/safe-redirect.test.ts` | callbackUrl open-redirect guard |
 | `components/settings/mcp-tokens-settings.test.tsx` | list rendering, create flow (secret shown once), validation, revoke confirm/cancel |
 | existing `income-/goal-/debt-/plan-/transaction-actions.test.ts` | cover `income-service`, `goal-service`, `debt-service`, `plan-service` through the actions that delegate to them |

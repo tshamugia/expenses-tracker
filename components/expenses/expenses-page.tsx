@@ -28,6 +28,7 @@ interface ExpensesPageProps {
   onUpdateExpense?: (id: string, data: ExpenseFormData) => Promise<void>
   onDeleteExpense?: (id: string) => Promise<void>
   onMarkPaidExpense?: (id: string) => Promise<void>
+  onSkipExpense?: (id: string) => Promise<void>
   userId: string
   defaultCurrency: Currency
   currencyRates: {
@@ -44,6 +45,7 @@ export function ExpensesPage({
   onUpdateExpense,
   onDeleteExpense,
   onMarkPaidExpense,
+  onSkipExpense,
   userId,
   defaultCurrency,
   currencyRates,
@@ -418,6 +420,7 @@ export function ExpensesPage({
                   onEdit={handleEditExpense}
                   onDelete={(id) => setDeleteExpenseId(id)}
                   onMarkPaid={handleMarkPaid}
+                  onSkip={onSkipExpense}
                   defaultCurrency={defaultCurrency}
                   currencyRates={currencyRates}
                 />
@@ -432,6 +435,7 @@ export function ExpensesPage({
                   onEdit={handleEditExpense}
                   onDelete={(id) => setDeleteExpenseId(id)}
                   onMarkPaid={handleMarkPaid}
+                  onSkip={onSkipExpense}
                   defaultCurrency={defaultCurrency}
                   currencyRates={currencyRates}
                 />

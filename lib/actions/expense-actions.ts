@@ -15,6 +15,7 @@ import {
   deleteExpenseForUser,
   getExpensesForUser,
   markExpensePaidForUser,
+  skipExpensePaymentForUser,
   updateExpenseForUser,
   type ActionResult,
   type CreateExpenseInput,
@@ -63,6 +64,15 @@ export async function markExpensePaid(
   const userId = await sessionUserId()
   if (!userId) return UNAUTHORIZED
   return markExpensePaidForUser(userId, expenseId)
+}
+
+/** Skip the current occurrence of a recurring bill (no ledger entry). */
+export async function skipExpensePayment(
+  expenseId: string
+): Promise<ActionResult<SerializedExpenseWithPayments>> {
+  const userId = await sessionUserId()
+  if (!userId) return UNAUTHORIZED
+  return skipExpensePaymentForUser(userId, expenseId)
 }
 
 export async function getExpenses(): Promise<

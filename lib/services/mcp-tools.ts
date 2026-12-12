@@ -17,6 +17,7 @@ import type { McpServer, ToolCallback } from '@modelcontextprotocol/server'
 import * as data from '@/lib/services/mcp-data'
 import { MCP_MAX_LIST } from '@/lib/services/mcp-data'
 import { OutcomeError, unwrap, type Outcome } from '@/lib/services/outcome'
+import { recordMcpAudit, type AuditResult } from '@/lib/services/mcp-audit'
 import type { McpPrincipal } from '@/types/mcp-types'
 
 export const MCP_SERVER_INFO = { name: 'extracker', version: '0.2.0' } as const
@@ -52,11 +53,11 @@ const toNullableDate = (s: string | null | undefined): Date | null | undefined =
 export function principalFromContext(ctx: ToolContext): McpPrincipal | null {
   const extra = ctx.http?.authInfo?.extra
   if (!extra) return null
-  const { userId, scopes, tokenId } = extra as Partial<McpPrincipal>
+  const { userId, scopes, tokenId, tokenName } = extra as Partial<McpPrincipal>
   if (typeof userId !== 'string' || !userId || !Array.isArray(scopes) || typeof tokenId !== 'string') {
     return null
   }
-  return { userId, scopes, tokenId }
+  return typeof tokenName === 'string' ? { userId, scopes, tokenId, tokenName } : { userId, scopes, tokenId }
 }
 
 export function jsonResult(data: unknown): ToolResult {
@@ -72,24 +73,48 @@ type Handler<Args> = (args: Args, principal: McpPrincipal) => Promise<unknown>
 /**
  * Wrap a handler with: principal resolution, optional write-scope gate and
  * error → isError conversion (so a thrown error never becomes a protocol error).
+ * Write tools (`write` + `tool` given) are recorded in the audit log with
+ * their outcome — success, rejection (missing scope / validation / ownership)
+ * or unexpected error.
  */
 export function guard<Args>(
   handler: Handler<Args>,
-  opts: { write?: boolean } = {}
+  opts: { write?: boolean; tool?: string } = {}
 ): (args: Args, ctx: ToolContext) => Promise<ToolResult> {
   return async (args, ctx) => {
     const principal = principalFromContext(ctx)
     if (!principal) return errorResult('Unauthorized: no valid access token')
+
+    const audit = (result: AuditResult, message?: string) =>
+      opts.write && opts.tool
+        ? recordMcpAudit({
+            userId: principal.userId,
+            action: opts.tool,
+            tokenId: principal.tokenId,
+            clientName: principal.tokenName ?? null,
+            input: args,
+            result,
+            message,
+          })
+        : Promise.resolve()
+
     if (opts.write && !principal.scopes.includes('write')) {
-      return errorResult('Forbidden: this token lacks the "write" scope')
+      const message = 'Forbidden: this token lacks the "write" scope'
+      await audit('REJECTED', message)
+      return errorResult(message)
     }
     try {
-      return jsonResult(await handler(args, principal))
+      const value = await handler(args, principal)
+      await audit('SUCCESS')
+      return jsonResult(value)
     } catch (error) {
       // Expected rejections (validation / ownership / state) are returned to the
       // client as-is; only unexpected failures are worth a stack trace.
-      if (!(error instanceof OutcomeError)) console.error('MCP tool error:', error)
-      return errorResult(error instanceof Error ? error.message : 'Tool failed')
+      const expected = error instanceof OutcomeError
+      if (!expected) console.error('MCP tool error:', error)
+      const message = error instanceof Error ? error.message : 'Tool failed'
+      await audit(expected ? 'REJECTED' : 'ERROR', message)
+      return errorResult(message)
     }
   }
 }
@@ -119,7 +144,7 @@ export function registerExtrackerTools(server: McpServer): void {
     config: { title: string; description: string; inputSchema: S; readOnly: boolean },
     handler: Handler<z.infer<S>>
   ) => {
-    const cb = guard(handler, { write: !config.readOnly })
+    const cb = guard(handler, { write: !config.readOnly, tool: name })
     server.registerTool(
       name,
       {

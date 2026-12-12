@@ -3,7 +3,8 @@
 import { motion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Edit2, Trash2, CheckCircle, CreditCard } from 'lucide-react'
+import { Edit2, Trash2, CheckCircle, CreditCard, SkipForward } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import type { ExpenseListItem } from '@/types/expense-types'
 import type { Currency } from '@/types/settings-types'
 import { ExpenseIcon } from './expense-icons'
@@ -21,6 +22,8 @@ interface ExpenseCardProps {
   onEdit?: (expense: ExpenseListItem) => void
   onDelete?: (id: string) => void
   onMarkPaid?: (id: string) => void
+  /** Skip the current occurrence of a recurring bill */
+  onSkip?: (id: string) => void
   defaultCurrency?: Currency
   currencyRates?: {
     usd: { code: string; rate: number } | null
@@ -48,9 +51,12 @@ export function ExpenseCard({
   onEdit,
   onDelete,
   onMarkPaid,
+  onSkip,
   defaultCurrency = 'GEL',
   currencyRates,
 }: ExpenseCardProps) {
+  const t = useTranslations('FixedExpenses')
+  const canSkip = expense.isRecurring && !expense.isPaid && !!onSkip
   // Format currency - show original currency first, then conversion
   const expenseCurrency = (expense.currency || 'GEL') as Currency
   const showConversion = expenseCurrency !== defaultCurrency && currencyRates
@@ -104,6 +110,11 @@ export function ExpenseCard({
                     Recurring
                   </Badge>
                 )}
+                {(expense.dueCount ?? 0) > 1 && (
+                  <Badge variant="destructive" className="text-xs">
+                    {t('dueCount', { count: expense.dueCount ?? 0 })}
+                  </Badge>
+                )}
               </div>
             </div>
           </div>
@@ -138,7 +149,7 @@ export function ExpenseCard({
           )}
 
           {/* Actions — footer row so they always fit */}
-          {(onEdit || onDelete || (!expense.isPaid && onMarkPaid)) && (
+          {(onEdit || onDelete || canSkip || (!expense.isPaid && onMarkPaid)) && (
             <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-700/60">
               {!expense.isPaid && onMarkPaid && (
                 <motion.button
@@ -150,6 +161,19 @@ export function ExpenseCard({
                 >
                   <CheckCircle className="h-4 w-4 shrink-0" />
                   <span className="truncate">Paid</span>
+                </motion.button>
+              )}
+
+              {canSkip && (
+                <motion.button
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => onSkip!(expense.id)}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200 transition-colors dark:bg-slate-700/40 dark:text-slate-300"
+                  title={t('skipHint')}
+                >
+                  <SkipForward className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t('skip')}</span>
                 </motion.button>
               )}
 
