@@ -1,17 +1,19 @@
 'use server'
 
-import { hash, compare } from 'bcryptjs'
+import { hash } from 'bcryptjs'
 import { auth, signIn } from '@/auth'
 import prisma from '@/lib/db/prisma'
 import { revalidatePath } from 'next/cache'
-import { AuthError } from 'next-auth'
+import { AuthError, CredentialsSignin } from 'next-auth'
+import { CREDENTIALS_ERROR_CODES } from '@/lib/auth/verify-credentials'
 import { validatePassword } from '@/lib/utils/password-validation'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
 import { generateSixDigitCode } from '@/lib/utils/token'
 import { sendVerificationEmail } from '@/lib/services/email'
+import { applyPasswordChange } from '@/lib/services/account-security'
+import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
 import {
   EMAIL_VERIFICATION_TOKEN_EXPIRY_MINUTES,
-  RATE_LIMIT_LOGIN,
   RATE_LIMIT_SIGNUP,
 } from '@/lib/constants/app-config'
 
@@ -37,7 +39,7 @@ export async function setUserPassword(
 
     const current = await prisma.user.findUnique({
       where: { id: userId },
-      select: { hasSetPassword: true, password: true },
+      select: { email: true, hasSetPassword: true, password: true },
     })
     if (!current) {
       return { success: false, error: 'Unauthorized' }
@@ -58,14 +60,12 @@ export async function setUserPassword(
     // Hash password
     const hashedPassword = await hash(password, 12)
 
-    // Update user with password
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        password: hashedPassword,
-        hasSetPassword: true,
-      },
+    // Update user with password; other sessions and MCP tokens are ended
+    await applyPasswordChange(userId, {
+      password: hashedPassword,
+      hasSetPassword: true,
     })
+    await reissueSessionAfterPasswordChange(current.email, password)
 
     revalidatePath('/profile')
     revalidatePath('/dashboard')
@@ -82,44 +82,18 @@ export async function setUserPassword(
 
 /**
  * Sign in with email and password.
- * Blocks unverified accounts and returns code 'EMAIL_NOT_VERIFIED' so the
- * caller can redirect the user to the verification page.
+ *
+ * The rate limit and the email-verified check run inside the Credentials
+ * provider's authorize() (lib/auth/verify-credentials.ts), so they also apply
+ * to direct POSTs to /api/auth/callback/credentials. This action only maps
+ * the resulting errors for the login form; an unverified account returns code
+ * 'EMAIL_NOT_VERIFIED' so the caller can redirect to the verification page.
  */
 export async function signInWithCredentials(
   email: string,
   password: string
 ): Promise<ActionResult> {
   try {
-    // Rate limit by IP + email to slow down credential stuffing
-    const ip = await getClientIp()
-    const rate = checkRateLimit(
-      `login:${ip}:${email}`,
-      RATE_LIMIT_LOGIN.limit,
-      RATE_LIMIT_LOGIN.windowMs
-    )
-    if (!rate.allowed) {
-      return { success: false, error: 'Too many attempts. Please try again later.' }
-    }
-
-    // Verify the account exists and the password matches before enforcing rules
-    const user = await prisma.user.findUnique({
-      where: { email },
-      select: { password: true, emailVerified: true },
-    })
-
-    if (!user || !user.password || !(await compare(password, user.password))) {
-      return { success: false, error: 'Invalid email or password' }
-    }
-
-    // Block sign-in until the email is verified
-    if (!user.emailVerified) {
-      return {
-        success: false,
-        error: 'Please verify your email before signing in.',
-        code: 'EMAIL_NOT_VERIFIED',
-      }
-    }
-
     await signIn('credentials', {
       email,
       password,
@@ -128,20 +102,26 @@ export async function signInWithCredentials(
 
     return { success: true, data: undefined }
   } catch (error) {
+    if (error instanceof CredentialsSignin) {
+      if (error.code === CREDENTIALS_ERROR_CODES.emailNotVerified) {
+        return {
+          success: false,
+          error: 'Please verify your email before signing in.',
+          code: 'EMAIL_NOT_VERIFIED',
+        }
+      }
+      if (error.code === CREDENTIALS_ERROR_CODES.rateLimited) {
+        return { success: false, error: 'Too many attempts. Please try again later.' }
+      }
+      return { success: false, error: 'Invalid email or password' }
+    }
+
     console.error('Sign in error:', error)
 
     if (error instanceof AuthError) {
-      switch (error.type) {
-        case 'CredentialsSignin':
-          return {
-            success: false,
-            error: 'Invalid email or password'
-          }
-        default:
-          return {
-            success: false,
-            error: 'Something went wrong. Please try again.'
-          }
+      return {
+        success: false,
+        error: 'Something went wrong. Please try again.'
       }
     }
 

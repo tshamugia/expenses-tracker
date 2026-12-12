@@ -210,7 +210,8 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
           category: data.category,
           icon: data.icon ?? null,
           description: data.notes,
-          paymentCardId: data.paymentCardId === 'none' ? undefined : data.paymentCardId,
+          // null unlinks the card; undefined would keep the old one
+          paymentCardId: data.paymentCardId === 'none' ? null : data.paymentCardId,
           nextDueDate: new Date(data.date),
           isRecurring,
           recurrenceRule,

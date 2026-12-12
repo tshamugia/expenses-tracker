@@ -533,21 +533,32 @@ export async function refreshAccessToken(
   }
 
   const nextRefreshToken = randomSecret(REFRESH_TOKEN_PREFIX)
-  await prisma.$transaction([
-    prisma.mcpOAuthGrant.update({
-      where: { id: grant.id },
+  // Claim the presented token atomically: the conditional update only matches
+  // while the grant still holds this refresh token and is not revoked, so of
+  // two concurrent requests with the same token exactly one rotates it.
+  const rotated = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.mcpOAuthGrant.updateMany({
+      where: { id: grant.id, refreshTokenHash: presentedHash, revokedAt: null },
       data: {
         refreshTokenHash: hashToken(nextRefreshToken),
         previousRefreshTokenHash: presentedHash,
         refreshExpiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS),
         lastUsedAt: now,
       },
-    }),
-    prisma.mcpAccessToken.updateMany({
+    })
+    if (claimed.count !== 1) return false
+    await tx.mcpAccessToken.updateMany({
       where: { grantId: grant.id, revokedAt: null },
       data: { revokedAt: now },
-    }),
-  ])
+    })
+    return true
+  })
+  if (!rotated) {
+    // Lost the race: the token was already used (or the grant was revoked
+    // meanwhile). Treat it as reuse, like a replayed rotated-out token.
+    await revokeGrant(grant.id, now)
+    throw new OAuthRequestError('invalid_grant', 'Refresh token is invalid')
+  }
 
   const response = await issueAccessToken(grant, scopes, now)
   return { ...response, refresh_token: nextRefreshToken }

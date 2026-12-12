@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockPrisma, revalidatePath } = vi.hoisted(() => ({
   mockPrisma: {
-    notificationPreference: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
+    notificationPreference: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      create: vi.fn(),
+      upsert: vi.fn(),
+    },
   },
   revalidatePath: vi.fn(),
 }))
@@ -11,7 +16,7 @@ vi.mock('@/lib/db/prisma', () => ({ default: mockPrisma }))
 vi.mock('next/cache', () => ({ revalidatePath }))
 vi.mock('@/lib/auth/get-session', () => ({ getAuthUserId: vi.fn().mockResolvedValue('user-1') }))
 
-import { updateUserSettings } from './settings-actions'
+import { updateUserSettings, upgradeSubscription } from './settings-actions'
 
 const SETTINGS = {
   id: 's1',
@@ -44,5 +49,15 @@ describe('updateUserSettings', () => {
     await updateUserSettings({ theme: 'dark' })
 
     expect(revalidatePath).not.toHaveBeenCalledWith('/', 'layout')
+  })
+})
+
+describe('upgradeSubscription', () => {
+  it('does not change the plan while there is no billing', async () => {
+    const result = await upgradeSubscription('pro')
+
+    expect(result).toEqual({ success: false, error: 'Plan upgrades are not available yet.' })
+    expect(mockPrisma.notificationPreference.upsert).not.toHaveBeenCalled()
+    expect(mockPrisma.notificationPreference.update).not.toHaveBeenCalled()
   })
 })

@@ -19,6 +19,9 @@ model User {
   image          String?
   password       String?   // Hashed password for email/password auth (nullable for OAuth-only users)
   hasSetPassword Boolean   @default(false) // Track if user has set a password
+  // Set whenever the password is set, changed or reset. Sessions signed in
+  // before this moment are no longer accepted.
+  passwordChangedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -39,6 +42,7 @@ model User {
   mcpAccessTokens McpAccessToken[]
   mcpOAuthGrants  McpOAuthGrant[]
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
+  incomeAccrualSkips IncomeAccrualSkip[]
 }
 
 // Legacy table from an earlier auth implementation; still present on the live
@@ -184,6 +188,20 @@ model Transaction {
   @@unique([userId, externalId]) // dedup in Phase 6
 }
 
+// A stable-income accrual the user deleted from the ledger. Its key
+// (`auto:<sourceId>:<yyyy-MM>`, the deleted transaction's externalId) is
+// skipped by the auto-accrual so the deleted salary is not booked again.
+model IncomeAccrualSkip {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  externalId String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId])
+}
+
 model IncomeSource {
   id             String     @id @default(uuid()) @db.Uuid
   userId         String     @db.Uuid
@@ -223,6 +241,7 @@ model Debt {
   currency         String     @default("GEL")
   firstPaymentDate DateTime // first installment; the rest fall on the same day monthly
   status           DebtStatus @default(ACTIVE)
+  preExisting      Boolean    @default(false) // registered as a loan the user already had → not new debt in the month it was added
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -432,13 +451,17 @@ model PasswordResetToken {
 model EmailVerificationToken {
   id        String   @id @default(uuid()) @db.Uuid
   email     String
-  token     String   @unique // 6-digit code
+  token     String   @unique // 6-digit code (sign-up) or its hash (email change)
   expires   DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
+  // Set for an email-change code: the account that asked to move to `email`.
+  // Null for sign-up verification codes.
+  userId    String?  @db.Uuid
 
   @@index([email])
   @@index([token])
+  @@index([userId])
 }
 
 model Expense {
@@ -564,4 +587,14 @@ model Notification {
 
   @@index([userId, isRead]) // Optimize queries by userId and read status
   @@index([createdAt]) // Optimize sorting by date
+}
+
+// Last known NBG exchange rate per currency. Refreshed whenever the NBG API
+// answers; read back when it doesn't, so conversions never fall back to 1:1.
+model ExchangeRate {
+  code      String   @id // 'USD' | 'EUR'
+  rate      Decimal  @db.Decimal(14, 6)
+  rateDate  String   // NBG publication date of this rate
+  data      Json     // full NBG CurrencyRate payload
+  updatedAt DateTime @updatedAt
 }

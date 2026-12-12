@@ -206,3 +206,51 @@ describe('gatherPlanInput — goal currency conversion', () => {
     expect(input.goals[0]).toMatchObject({ remaining: 800, monthlyContribution: 266.67 })
   })
 })
+
+describe('gatherPlanInput — reserve pace (issue #25)', () => {
+  it('plans the reserve at the default pace when no pace is stored', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      {
+        ...goal({
+          id: 'g-res',
+          name: 'Reserve',
+          targetAmount: 3000,
+          priority: 1,
+          isEmergencyFund: true,
+          contributions: [{ amount: 500 }],
+        }),
+        reserveStage: 1,
+      },
+    ])
+
+    const { input } = await gatherPlanInput(USER_ID, MONTH)
+
+    // 1-month reserve of 3000₾ filled over 3 months → 1000₾/mo; 2500₾ left
+    expect(input.reserve).toEqual({
+      goalId: 'g-res',
+      label: 'Reserve',
+      monthlyContribution: 1000,
+      remaining: 2500,
+    })
+  })
+
+  it('spreads the 3-month reserve over 12 months', async () => {
+    mockPrisma.goal.findMany.mockResolvedValue([
+      {
+        ...goal({
+          id: 'g-res',
+          name: 'Reserve',
+          targetAmount: 9000,
+          priority: 1,
+          isEmergencyFund: true,
+          contributions: [{ amount: 3000 }],
+        }),
+        reserveStage: 3,
+      },
+    ])
+
+    const { input } = await gatherPlanInput(USER_ID, MONTH)
+
+    expect(input.reserve).toMatchObject({ monthlyContribution: 750, remaining: 6000 })
+  })
+})

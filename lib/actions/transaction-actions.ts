@@ -175,7 +175,13 @@ export async function deleteTransaction(
     }
 
     const outcome = await deleteTransactionForUser(session.user.id, id)
-    if (outcome.ok) revalidateLedgerPages()
+    if (outcome.ok) {
+      revalidateLedgerPages()
+      // The delete may reopen a debt installment or change a goal's balance
+      revalidatePath('/debts')
+      revalidatePath('/goals')
+      revalidatePath('/plan')
+    }
     return toActionResult(outcome)
   } catch (error) {
     console.error('Error in deleteTransaction:', error)

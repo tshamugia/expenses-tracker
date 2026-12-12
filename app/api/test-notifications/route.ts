@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { sendUserPaymentNotifications } from '@/lib/services/notification-service'
+import { devOnlyGuard } from '@/lib/utils/dev-only'
 
 /**
  * Test endpoint to manually trigger payment notifications for the current user
  * Only works for authenticated users in development/testing
  */
 export async function GET() {
+  const blocked = devOnlyGuard()
+  if (blocked) return blocked
+
   try {
     // Get current user session
     const session = await auth()

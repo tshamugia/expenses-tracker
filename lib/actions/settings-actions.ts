@@ -239,50 +239,11 @@ export async function getSubscriptionPlans(): Promise<
 export async function upgradeSubscription(
   plan: 'pro' | 'business'
 ): Promise<ActionResult<{ message: string }>> {
-  try {
-    const userId = await getCurrentUserId()
-
-    // Map plan names to database values
-    const planMapping: Record<string, string> = {
-      'pro': 'pro',
-      'business': 'enterprise', // Map business to enterprise for backward compatibility
-    }
-
-    const dbPlan = planMapping[plan] || plan
-
-    // In a real app, this would:
-    // 1. Integrate with a payment processor (Stripe, PayPal, etc.)
-    // 2. Create a checkout session
-    // 3. Handle webhooks for successful payment
-    // 4. Update subscription in database
-
-    // For demo purposes, just update the plan
-    await prisma.notificationPreference.upsert({
-      where: { userId },
-      update: {
-        subscriptionPlan: dbPlan,
-        subscriptionStatus: 'active',
-      },
-      create: {
-        userId,
-        subscriptionPlan: dbPlan,
-        subscriptionStatus: 'active',
-      },
-    })
-
-    revalidatePath('/settings')
-
-    return {
-      success: true,
-      data: {
-        message: `Successfully upgraded to ${plan.charAt(0).toUpperCase() + plan.slice(1)} plan! (Demo mode - no payment required)`,
-      },
-    }
-  } catch (error) {
-    console.error('Error in upgradeSubscription:', error)
-    return {
-      success: false,
-      error: 'Failed to upgrade subscription',
-    }
+  // There is no payment processor yet, so upgrading must not change the plan.
+  // Re-enable this once real billing (checkout + webhook) exists.
+  void plan
+  return {
+    success: false,
+    error: 'Plan upgrades are not available yet.',
   }
 }

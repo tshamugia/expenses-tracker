@@ -5,8 +5,12 @@
 
 import { NextResponse } from 'next/server'
 import { getMainCurrencyRates } from '@/lib/services/currency'
+import { devOnlyGuard } from '@/lib/utils/dev-only'
 
 export async function GET() {
+  const blocked = devOnlyGuard()
+  if (blocked) return blocked
+
   try {
     const rates = await getMainCurrencyRates()
 
