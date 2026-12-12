@@ -26,6 +26,19 @@
     "updated": "Language updated",
     "updateFailed": "Failed to update language"
   },
+  "AvatarUpload": {
+    "alt": "Profile avatar",
+    "upload": "Upload a new photo",
+    "remove": "Remove photo",
+    "hint": "Click the camera icon to upload",
+    "formats": "PNG, JPG or WEBP up to 20 MB — resized to a 256 px square",
+    "processing": "Preparing photo…",
+    "errorNotImage": "Please choose an image file.",
+    "errorSourceTooLarge": "This photo is larger than 20 MB. Please choose a smaller one.",
+    "errorUnreadable": "This photo couldn't be read. Please try a JPG, PNG or WEBP file.",
+    "errorTooLarge": "The photo is too large to save. Please try another one.",
+    "errorInvalid": "This photo can't be used as an avatar. Please upload a JPG, PNG or WEBP image."
+  },
   "ExpensesTabs": {
     "fixed": "Fixed",
     "variable": "Variable",
@@ -609,18 +622,5 @@
     "approve": "Approve",
     "invalidTitle": "Invalid authorization request",
     "invalidDescription": "The app that sent you here is not registered or used a redirect address it did not register. Nothing was shared."
-  },
-  "AvatarUpload": {
-    "alt": "Profile avatar",
-    "upload": "Upload a new photo",
-    "remove": "Remove photo",
-    "hint": "Click the camera icon to upload",
-    "formats": "PNG, JPG or WEBP up to 20 MB — resized to a 256 px square",
-    "processing": "Preparing photo…",
-    "errorNotImage": "Please choose an image file.",
-    "errorSourceTooLarge": "This photo is larger than 20 MB. Please choose a smaller one.",
-    "errorUnreadable": "This photo couldn't be read. Please try a JPG, PNG or WEBP file.",
-    "errorTooLarge": "The photo is too large to save. Please try another one.",
-    "errorInvalid": "This photo can't be used as an avatar. Please upload a JPG, PNG or WEBP image."
   }
 }
