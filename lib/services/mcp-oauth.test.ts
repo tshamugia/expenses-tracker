@@ -69,7 +69,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   process.env.MCP_TOKEN_PEPPER = 'unit-test-pepper'
   process.env.AUTH_URL = ISSUER
-  mockPrisma.$transaction.mockImplementation(async (ops: unknown[]) => Promise.all(ops))
+  // Array form (batch) and callback form (interactive transaction).
+  mockPrisma.$transaction.mockImplementation(async (arg: unknown) =>
+    typeof arg === 'function' ? (arg as (tx: typeof mockPrisma) => unknown)(mockPrisma) : Promise.all(arg as unknown[])
+  )
   mockPrisma.mcpOAuthClient.findUnique.mockResolvedValue(client)
   mockPrisma.mcpOAuthGrant.updateMany.mockResolvedValue({ count: 1 })
   mockPrisma.mcpAccessToken.updateMany.mockResolvedValue({ count: 1 })
@@ -415,7 +418,6 @@ describe('refreshAccessToken', () => {
     mockPrisma.mcpOAuthGrant.findUnique.mockImplementation(async ({ where }: { where: Record<string, string> }) =>
       where.refreshTokenHash === hashToken(OLD) ? grant : null
     )
-    mockPrisma.mcpOAuthGrant.update.mockResolvedValue({})
   })
 
   it('rotates the refresh token, revokes old access tokens, mints a new one', async () => {
@@ -423,8 +425,8 @@ describe('refreshAccessToken', () => {
 
     expect(tokens.refresh_token).not.toBe(OLD)
     expect(tokens.refresh_token.startsWith(REFRESH_TOKEN_PREFIX)).toBe(true)
-    expect(mockPrisma.mcpOAuthGrant.update).toHaveBeenCalledWith({
-      where: { id: 'grant-1' },
+    expect(mockPrisma.mcpOAuthGrant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'grant-1', refreshTokenHash: hashToken(OLD), revokedAt: null },
       data: {
         refreshTokenHash: hashToken(tokens.refresh_token),
         previousRefreshTokenHash: hashToken(OLD),
@@ -438,6 +440,46 @@ describe('refreshAccessToken', () => {
     })
     expect(mockPrisma.mcpAccessToken.create.mock.calls[0][0].data).toMatchObject({ grantId: 'grant-1', scopes: ['read', 'write'] })
     expect(tokens.scope).toBe('read write')
+  })
+
+  it('only one of two concurrent refreshes with the same token wins; the loser revokes the grant', async () => {
+    // Emulate the database: the conditional claim matches only while the grant
+    // still holds the presented hash.
+    let currentHash = hashToken(OLD)
+    mockPrisma.mcpOAuthGrant.updateMany.mockImplementation(
+      async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        if ('refreshTokenHash' in where) {
+          if (where.refreshTokenHash !== currentHash) return { count: 0 }
+          currentHash = data.refreshTokenHash as string
+          return { count: 1 }
+        }
+        return { count: 1 } // revokeGrant
+      }
+    )
+
+    const results = await Promise.allSettled([
+      refreshAccessToken({ refreshToken: OLD, clientId: CLIENT_ID }, NOW),
+      refreshAccessToken({ refreshToken: OLD, clientId: CLIENT_ID }, NOW),
+    ])
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0].reason).toMatchObject({ code: 'invalid_grant' })
+    // Only the winner mints an access token; the loser triggers reuse detection.
+    expect(mockPrisma.mcpAccessToken.create).toHaveBeenCalledTimes(1)
+    expect(mockPrisma.mcpOAuthGrant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'grant-1', revokedAt: null },
+      data: { revokedAt: NOW },
+    })
+  })
+
+  it('does not issue tokens when the claim matches nothing', async () => {
+    mockPrisma.mcpOAuthGrant.updateMany.mockResolvedValueOnce({ count: 0 })
+    await expect(refreshAccessToken({ refreshToken: OLD, clientId: CLIENT_ID }, NOW)).rejects.toMatchObject({
+      code: 'invalid_grant',
+    })
+    expect(mockPrisma.mcpAccessToken.create).not.toHaveBeenCalled()
   })
 
   it('allows down-scoping but never widening', async () => {

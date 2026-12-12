@@ -126,6 +126,7 @@ export async function createDebtForUser(
         monthlyPayment,
         currency,
         firstPaymentDate: input.firstPaymentDate,
+        preExisting: input.preExisting === true,
       },
     })
 

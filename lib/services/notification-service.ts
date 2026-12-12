@@ -1,8 +1,10 @@
-'use server'
-
 /**
  * Notification Service
  * Handles checking for upcoming payments and sending email reminders
+ *
+ * Server-only module, called from other services, Server Actions and the cron
+ * route. It is intentionally not a 'use server' file: that directive would
+ * expose every export as a public Server Action.
  */
 
 import prisma from '@/lib/db/prisma'

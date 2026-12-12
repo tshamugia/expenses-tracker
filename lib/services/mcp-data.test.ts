@@ -399,6 +399,12 @@ describe('fixed bills (Expense) writes', () => {
     const r = await mcpUpdateExpense(USER, 'e1', { title: 'Netflix' })
     expect(mockExpenseActions.updateExpenseForUser).toHaveBeenCalledWith(USER, 'e1', { title: 'Netflix', nextDueDate: undefined })
     expect(r.ok).toBe(true)
+
+    // An explicit null (unlink) is passed through and needs no card lookup
+    mockPrisma.paymentCard.findFirst.mockClear()
+    await mcpUpdateExpense(USER, 'e1', { paymentCardId: null })
+    expect(mockExpenseActions.updateExpenseForUser).toHaveBeenLastCalledWith(USER, 'e1', { paymentCardId: null })
+    expect(mockPrisma.paymentCard.findFirst).not.toHaveBeenCalled()
   })
 
   it('mcpDeleteExpense / mcpMarkExpensePaid delegate with the user and map results', async () => {

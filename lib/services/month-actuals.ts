@@ -11,6 +11,10 @@
 
 import prisma from '@/lib/db/prisma'
 import { roundMoney } from '@/lib/services/amortization'
+import {
+  excludeTransactionIds,
+  findGoalWithdrawalTransactionIds,
+} from '@/lib/services/goal-withdrawals'
 import { deltaPct } from '@/lib/services/month-close'
 import type { CurrencyContext } from '@/lib/services/spend-status-service'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
@@ -94,6 +98,11 @@ export async function gatherMonthActuals(
       context.eurRate
     )
 
+  // Goal/reserve withdrawals are ledgered as INCOME but are the user's own
+  // savings coming back, not earned income — keep them out of the income total
+  // (and so out of the windfall check that reads it). Issue #20.
+  const notGoalWithdrawal = excludeTransactionIds(await findGoalWithdrawalTransactionIds(userId))
+
   const [expenseTxs, incomeTxs, categories, goalContribs, debtItems, newDebts] =
     await Promise.all([
       prisma.transaction.findMany({
@@ -104,7 +113,7 @@ export async function gatherMonthActuals(
       // converted to the default currency before summing — $2,000 + 500₾ must
       // not become "2,500₾".
       prisma.transaction.findMany({
-        where: { userId, type: 'INCOME', date: { gte: monthStart, lte: monthEnd } },
+        where: { userId, type: 'INCOME', date: { gte: monthStart, lte: monthEnd }, ...notGoalWithdrawal },
         select: { amount: true, currency: true },
       }),
       prisma.category.findMany({ where: { userId }, select: { id: true, kind: true } }),
@@ -123,8 +132,10 @@ export async function gatherMonthActuals(
           debt: { select: { currency: true } },
         },
       }),
+      // New borrowing only: a loan the user already had when adding it is not
+      // new debt in the month it was registered.
       prisma.debt.findMany({
-        where: { userId, createdAt: { gte: monthStart, lte: monthEnd } },
+        where: { userId, preExisting: false, createdAt: { gte: monthStart, lte: monthEnd } },
         select: { principal: true, currency: true },
       }),
     ])

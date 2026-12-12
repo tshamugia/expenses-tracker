@@ -4,6 +4,7 @@ const { mockPrisma, mockContext, mockAccrue, mockRegeneratePlan } = vi.hoisted((
   mockPrisma: {
     incomeSource: { findFirst: vi.fn() },
     transaction: { create: vi.fn(), findMany: vi.fn() },
+    goalContribution: { findMany: vi.fn() },
   },
   mockContext: vi.fn(),
   mockAccrue: vi.fn(),
@@ -32,6 +33,7 @@ beforeEach(() => {
   mockPrisma.incomeSource.findFirst.mockResolvedValue({ id: 'src-2', userId: USER_ID, type: 'VARIABLE' })
   mockPrisma.transaction.create.mockImplementation(async ({ data }) => ({ id: 'tx-1', ...data }))
   mockPrisma.transaction.findMany.mockResolvedValue([{ amount: 900, currency: 'GEL' }])
+  mockPrisma.goalContribution.findMany.mockResolvedValue([])
 })
 
 describe('recordIncomeForUser — entrySource', () => {

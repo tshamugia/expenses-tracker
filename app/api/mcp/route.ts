@@ -63,8 +63,9 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const res = await authHandler(req)
+  // Failures are never reset by a success: interleaving one valid token with
+  // guesses must not restore the budget. Windows simply expire.
   if (res.status === 401) limiter.recordFailure(key)
-  else if (res.status < 400) limiter.clear(key)
   return res
 }
 

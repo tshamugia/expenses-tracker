@@ -6,7 +6,10 @@ import prisma from '@/lib/db/prisma'
 import { sendPasswordResetEmail } from '@/lib/services/email'
 import { validatePassword } from '@/lib/utils/password-validation'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
+import { normalizeEmailKey } from '@/lib/utils/rate-limit-keys'
 import { generateSixDigitCode, hashCode } from '@/lib/utils/token'
+import { applyPasswordChange } from '@/lib/services/account-security'
+import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
 import {
   PASSWORD_RESET_TOKEN_EXPIRY_MINUTES,
   RATE_LIMIT_CHANGE_PASSWORD,
@@ -20,10 +23,6 @@ export type ActionResult<T = void> =
 
 const TOO_MANY_ATTEMPTS = 'Too many attempts. Please try again later.'
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase()
-}
-
 /**
  * Counts every code check for an email (from any IP). Once the budget is
  * spent, all outstanding reset codes for that email are invalidated, so a
@@ -31,7 +30,7 @@ function normalizeEmail(email: string): string {
  */
 async function consumeResetCodeAttempt(email: string): Promise<boolean> {
   const rate = checkRateLimit(
-    `reset-code:${normalizeEmail(email)}`,
+    `reset-code:${normalizeEmailKey(email)}`,
     RESET_CODE_MAX_ATTEMPTS,
     PASSWORD_RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000
   )
@@ -53,7 +52,7 @@ export async function requestPasswordReset(
     // Rate limit reset requests per IP + email
     const ip = await getClientIp()
     const rate = checkRateLimit(
-      `reset-request:${ip}:${email}`,
+      `reset-request:${ip}:${normalizeEmailKey(email)}`,
       RATE_LIMIT_RESET.limit,
       RATE_LIMIT_RESET.windowMs
     )
@@ -141,7 +140,7 @@ export async function verifyResetCode(
     // Rate limit code verification per IP + email
     const ip = await getClientIp()
     const rate = checkRateLimit(
-      `reset-verify:${ip}:${email}`,
+      `reset-verify:${ip}:${normalizeEmailKey(email)}`,
       RATE_LIMIT_RESET.limit,
       RATE_LIMIT_RESET.windowMs
     )
@@ -228,20 +227,21 @@ export async function resetPasswordWithCode(
     // an existing verification timestamp.
     const existing = await prisma.user.findUnique({
       where: { email },
-      select: { emailVerified: true },
+      select: { id: true, emailVerified: true },
     })
+    if (!existing) {
+      return { success: false, error: 'Invalid or expired code' }
+    }
 
     // Update user password and mark as having set password.
     // Receiving the reset code proves ownership of the email, so mark the
     // email verified too — otherwise sign-in would keep bouncing the user
     // back to the verification page after a successful reset.
-    await prisma.user.update({
-      where: { email },
-      data: {
-        password: hashedPassword,
-        hasSetPassword: true,
-        emailVerified: existing?.emailVerified ?? new Date(),
-      },
+    // Every existing session and MCP token is ended as well.
+    await applyPasswordChange(existing.id, {
+      password: hashedPassword,
+      hasSetPassword: true,
+      emailVerified: existing.emailVerified ?? new Date(),
     })
 
     // Mark token as used
@@ -292,7 +292,7 @@ export async function changePassword(
     // Get user with current password
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { password: true },
+      select: { email: true, password: true },
     })
 
     if (!user || !user.password) {
@@ -316,11 +316,9 @@ export async function changePassword(
     // Hash new password
     const hashedPassword = await hash(newPassword, 12)
 
-    // Update password
-    await prisma.user.update({
-      where: { id: userId },
-      data: { password: hashedPassword },
-    })
+    // Update password and sign out every other device / MCP client
+    await applyPasswordChange(userId, { password: hashedPassword })
+    await reissueSessionAfterPasswordChange(user.email, newPassword)
 
     return { success: true, data: undefined }
   } catch (error) {

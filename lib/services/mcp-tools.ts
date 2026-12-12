@@ -311,7 +311,9 @@ export function registerExtrackerTools(server: McpServer): void {
         nextDueDate: ISO_DATE.optional(),
         isRecurring: z.boolean().optional(),
         recurrenceRule: z.string().max(120).optional(),
-        paymentCardId: UUID.optional(),
+        paymentCardId: UUID.nullable()
+          .optional()
+          .describe('Card the bill is paid with (see list_payment_cards). Omit to keep the current card, null to unlink it.'),
       }),
       readOnly: false,
     },
@@ -408,7 +410,8 @@ export function registerExtrackerTools(server: McpServer): void {
     'delete_transaction',
     {
       title: 'Delete transaction',
-      description: 'Permanently delete a ledger entry. Requires the write scope.',
+      description:
+        'Permanently delete a ledger entry. A debt installment it paid goes back to unpaid, a goal contribution or withdrawal booked with it is removed, and a deleted salary auto-accrual is not booked again. Requires the write scope.',
       inputSchema: z.object({ transactionId: UUID }),
       readOnly: false,
     },
@@ -734,6 +737,12 @@ export function registerExtrackerTools(server: McpServer): void {
         firstPaymentDate: ISO_DATE,
         termMonths: z.number().int().min(1).max(1200).optional(),
         monthlyPayment: MONEY.optional(),
+        preExisting: z
+          .boolean()
+          .optional()
+          .describe(
+            'true when registering a loan the user already had (principal = what is still owed); it is then not counted as new debt this month. Default false = newly taken.'
+          ),
       }),
       readOnly: false,
     },

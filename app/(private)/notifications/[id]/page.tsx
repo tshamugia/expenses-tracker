@@ -14,7 +14,8 @@ import {
   Clock,
   ExternalLink,
 } from 'lucide-react'
-import { getNotificationById, markNotificationAsRead } from '@/lib/actions/notification-actions'
+import { getNotificationById } from '@/lib/actions/notification-actions'
+import { MarkNotificationRead } from '@/components/notifications/mark-notification-read'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -82,11 +83,6 @@ async function NotificationDetailContent({ id }: { id: string }) {
 
   const notification = result.data
 
-  // Mark as read if it's unread
-  if (!notification.isRead) {
-    await markNotificationAsRead(notification.id)
-  }
-
   const Icon = notificationIcons[notification.type as NotificationType]
   const colors = notificationColors[notification.type as NotificationType]
 
@@ -102,6 +98,10 @@ async function NotificationDetailContent({ id }: { id: string }) {
 
   return (
     <>
+      {/* Mark as read through the Server Action once shown; revalidatePath
+          may not run during a Server Component render. */}
+      {!notification.isRead && <MarkNotificationRead notificationId={notification.id} />}
+
       {/* Back Button */}
       <div className="mb-6">
         <Link href="/notifications">

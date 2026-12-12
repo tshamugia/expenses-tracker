@@ -4,6 +4,7 @@ import prisma from '@/lib/db/prisma'
 import { sendVerificationEmail } from '@/lib/services/email'
 import { generateSixDigitCode } from '@/lib/utils/token'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
+import { normalizeEmailKey } from '@/lib/utils/rate-limit-keys'
 import {
   EMAIL_VERIFICATION_TOKEN_EXPIRY_MINUTES,
   RATE_LIMIT_VERIFY,
@@ -25,7 +26,7 @@ export async function verifyEmailCode(
     // Rate limit verification attempts per IP + email
     const ip = await getClientIp()
     const rate = checkRateLimit(
-      `verify:${ip}:${email}`,
+      `verify:${ip}:${normalizeEmailKey(email)}`,
       RATE_LIMIT_VERIFY.limit,
       RATE_LIMIT_VERIFY.windowMs
     )
@@ -39,6 +40,8 @@ export async function verifyEmailCode(
         token: code,
         used: false,
         expires: { gt: new Date() },
+        // Sign-up codes only; email-change codes carry a userId
+        userId: null,
       },
     })
 
@@ -80,7 +83,7 @@ export async function resendVerificationCode(
     // Rate limit resends per IP + email
     const ip = await getClientIp()
     const rate = checkRateLimit(
-      `verify-resend:${ip}:${email}`,
+      `verify-resend:${ip}:${normalizeEmailKey(email)}`,
       RATE_LIMIT_VERIFY.limit,
       RATE_LIMIT_VERIFY.windowMs
     )
@@ -100,7 +103,7 @@ export async function resendVerificationCode(
 
     // Invalidate any existing unused tokens for this email
     await prisma.emailVerificationToken.updateMany({
-      where: { email, used: false },
+      where: { email, used: false, userId: null },
       data: { used: true },
     })
 

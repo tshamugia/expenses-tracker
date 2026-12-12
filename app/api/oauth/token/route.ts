@@ -50,7 +50,8 @@ export async function POST(req: Request): Promise<Response> {
       default:
         throw new OAuthRequestError('unsupported_grant_type', 'grant_type must be authorization_code or refresh_token')
     }
-    limiter.clear(key)
+    // No reset on success: a valid grant interleaved with guesses must not
+    // restore the failure budget. Windows simply expire.
     return jsonNoStore(tokens)
   } catch (error) {
     if (error instanceof OAuthRequestError) limiter.recordFailure(key)
