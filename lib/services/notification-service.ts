@@ -111,6 +111,15 @@ function dayBounds(today: Date, days: number): { start: Date; end: Date } {
 }
 
 /**
+ * Push tag for a payment's reminders: a later reminder for the same payment
+ * (e.g. "due in 3 days", then "overdue") replaces the earlier one on the
+ * device instead of stacking up.
+ */
+export function paymentPushTag(paymentId: string): string {
+  return `payment-${paymentId}`
+}
+
+/**
  * Dedup for overdue payment reminders (same approach as the debt reminders'
  * metadata marker): true when the user already has an overdue notification
  * for this payment, so the daily cron sends it at most once instead of on
@@ -295,6 +304,7 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
             title: notificationTitle,
             body: messageText,
             url: '/expenses',
+            tag: paymentPushTag(payment.id),
           })
 
           if (!wantsEmail) {
@@ -436,6 +446,7 @@ export async function notifyPastOrOverdueExpense(
       title: notificationTitle,
       body: messageText,
       url: '/expenses',
+      tag: paymentPushTag(paymentId),
     })
 
     if (!isEmailEnabled(user.notificationPreferences)) {
@@ -603,6 +614,7 @@ export async function sendUserPaymentNotifications(
         title: notificationTitle,
         body: messageText,
         url: '/expenses',
+        tag: paymentPushTag(payment.id),
       })
 
       if (!wantsEmail) continue
@@ -793,6 +805,7 @@ export async function sendUpcomingDebtNotifications(): Promise<NotificationResul
             title,
             body: message,
             url: `/debts/${item.debt.id}`,
+            tag: `debt-installment-${item.id}`,
           })
 
           if (!wantsEmail) continue
@@ -1092,6 +1105,7 @@ export async function notifyCategoryLimitThreshold(
       title,
       body: message,
       url: '/expenses?tab=categories',
+      tag: `category-limit-${category.id}`,
     })
 
     const user = await getEmailRecipient(userId)
@@ -1186,7 +1200,12 @@ export async function notifyMonthCloseReminder(
         metadata: JSON.stringify({ kind: 'plan-close-reminder', month: input.month }),
       },
     })
-    await sendPushToUser(userId, { title, body: message, url: '/plan' })
+    await sendPushToUser(userId, {
+      title,
+      body: message,
+      url: '/plan',
+      tag: `month-close-${input.month}`,
+    })
 
     const user = await getEmailRecipient(userId)
     if (user) {

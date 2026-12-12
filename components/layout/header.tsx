@@ -17,6 +17,8 @@ import { ThemeToggle } from './theme-toggle'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
 import { QuickAddLauncher } from '@/components/transactions/quick-add-launcher'
 import { useSession, signOut } from 'next-auth/react'
+import { unsubscribeFromPush } from '@/lib/actions/push-actions'
+import { unsubscribeThisDeviceFromPush } from '@/lib/utils/push-logout'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -26,6 +28,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const { data: session } = useSession()
 
   const handleSignOut = async () => {
+    // Stop this device's push reminders before the session ends
+    await unsubscribeThisDeviceFromPush(unsubscribeFromPush)
     await signOut({ callbackUrl: '/' })
   }
 
