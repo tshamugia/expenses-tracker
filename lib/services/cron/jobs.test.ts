@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   autoClose: vi.fn(),
   generate: vi.fn(),
   closeReminders: vi.fn(),
+  recurring: vi.fn(),
 }))
 
 vi.mock('@/lib/db/prisma', async () => ({
@@ -22,6 +23,9 @@ vi.mock('@/lib/services/notification-service', () => ({
 }))
 vi.mock('@/lib/services/reserve-target-service', () => ({
   recalcAllReserveTargets: mocks.reserve,
+}))
+vi.mock('@/lib/services/recurring-payments', () => ({
+  ensureRecurringPaymentsForAllUsers: mocks.recurring,
 }))
 vi.mock('@/lib/services/plan-cron', () => ({
   autoCloseElapsedMonths: mocks.autoClose,
@@ -45,6 +49,7 @@ beforeEach(() => {
   mocks.autoClose.mockResolvedValue(0)
   mocks.generate.mockResolvedValue(0)
   mocks.closeReminders.mockResolvedValue(0)
+  mocks.recurring.mockResolvedValue(0)
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -163,6 +168,7 @@ describe('runAllCronJobs', () => {
     expect(results.map((r) => r.job)).toEqual(CRON_JOB_NAMES)
     expect(results.map((r) => r.job)).toEqual([
       'income-accrual',
+      'recurring-payments',
       'payment-reminders',
       'debt-reminders',
       'month-auto-close',
@@ -171,6 +177,21 @@ describe('runAllCronJobs', () => {
       'month-close-reminders',
     ])
     expect(statusOf(results, 'income-accrual')).toBe('failed')
-    expect(results.filter((r) => r.status === 'ok')).toHaveLength(6)
+    expect(results.filter((r) => r.status === 'ok')).toHaveLength(7)
+  })
+})
+
+describe('recurring-payments job', () => {
+  it('fills recurring bills on every call, before payment reminders', async () => {
+    mocks.recurring.mockResolvedValue(3)
+
+    const results = await runAllCronJobs(new Date(2026, 11, 5, 9, 0))
+    await runAllCronJobs(new Date(2026, 11, 5, 10, 0))
+
+    expect(results.find((r) => r.job === 'recurring-payments')?.count).toBe(3)
+    expect(mocks.recurring).toHaveBeenCalledTimes(2)
+    expect(mocks.recurring.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.payments.mock.invocationCallOrder[0]
+    )
   })
 })

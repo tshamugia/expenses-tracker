@@ -21,6 +21,7 @@ import {
   sendUpcomingPaymentNotifications,
 } from '@/lib/services/notification-service'
 import { recalcAllReserveTargets } from '@/lib/services/reserve-target-service'
+import { ensureRecurringPaymentsForAllUsers } from '@/lib/services/recurring-payments'
 import {
   autoCloseElapsedMonths,
   generateMonthlyPlansForAllUsers,
@@ -47,12 +48,20 @@ const countOnly = (count: number): JobOutcome => ({ count, errors: [], ok: true 
 /**
  * The jobs in the order the combined endpoint runs them: accrual first (so the
  * day's income exists), then reminders, then closing elapsed months before the
- * new month's plan is generated.
+ * new month's plan is generated. Recurring bills get their due payments
+ * before the payment reminders run.
  */
 export const CRON_JOBS = {
   'income-accrual': {
     schedule: 'every-call',
     run: async (now) => countOnly(await accrueStableIncomeForAllUsers(now)),
+  },
+  // Gives recurring bills their due/next Payment even when the previous one
+  // was never marked paid, so the payment reminders below see them.
+  // Idempotent by its data (only adds payments after the latest one).
+  'recurring-payments': {
+    schedule: 'every-call',
+    run: async (now) => countOnly(await ensureRecurringPaymentsForAllUsers(now)),
   },
   'payment-reminders': {
     schedule: 'daily',

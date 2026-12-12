@@ -1,13 +1,26 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
-    expense: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
+    expense: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+      create: vi.fn(),
+    },
     paymentCard: { findFirst: vi.fn() },
-    payment: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    payment: {
+      findFirst: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     category: { findFirst: vi.fn() },
     transaction: { create: vi.fn() },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
   },
 }))
 
@@ -22,7 +35,9 @@ vi.mock('@/lib/services/notification-service', () => ({
 
 import {
   createExpenseForUser,
+  getExpensesForUser,
   markExpensePaidForUser as markExpensePaid,
+  skipExpensePaymentForUser,
   updateExpenseForUser,
 } from './expense-service'
 
@@ -85,7 +100,7 @@ describe('markExpensePaid', () => {
     expect(result.success).toBe(true)
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
     expect(mockPrisma.payment.updateMany).toHaveBeenCalledWith({
-      where: { id: 'pay-1', paid: false },
+      where: { id: 'pay-1', paid: false, skippedAt: null },
       data: expect.objectContaining({ paid: true }),
     })
     expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
@@ -251,7 +266,7 @@ describe('updateExpenseForUser keeps the current Payment in sync', () => {
 
     expect(result.success).toBe(true)
     expect(mockPrisma.payment.findFirst).toHaveBeenCalledWith({
-      where: { expenseId: 'exp-1', paid: false },
+      where: { expenseId: 'exp-1', paid: false, skippedAt: null },
       orderBy: { dueDate: 'asc' },
     })
     expect(mockPrisma.payment.update).toHaveBeenCalledWith({
@@ -262,6 +277,33 @@ describe('updateExpenseForUser keeps the current Payment in sync', () => {
     expect(mockPrisma.$transaction).toHaveBeenCalledWith(['payment-write', 'expense-write'])
     // a new date re-anchors the schedule's day of month
     expect(mockPrisma.expense.update.mock.calls[0][0].data.startDate).toBe(newDate)
+  })
+
+  it('drops the other open occurrences of a recurring bill when its due date moves', async () => {
+    mockPrisma.expense.findFirst.mockResolvedValue({ ...EXPENSE, isRecurring: true })
+    mockPrisma.payment.deleteMany.mockReturnValue('stale-delete')
+    mockPrisma.$transaction.mockImplementation(async () => [{}, {}, updatedExpense()])
+    const newDate = new Date('2026-08-20')
+
+    const result = await updateExpenseForUser(USER_ID, 'exp-1', { nextDueDate: newDate })
+
+    expect(result.success).toBe(true)
+    expect(mockPrisma.payment.deleteMany).toHaveBeenCalledWith({
+      where: { expenseId: 'exp-1', paid: false, skippedAt: null, id: { not: 'pay-1' } },
+    })
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith([
+      'stale-delete',
+      'payment-write',
+      'expense-write',
+    ])
+  })
+
+  it('keeps the other occurrences when only the amount of a recurring bill changes', async () => {
+    mockPrisma.expense.findFirst.mockResolvedValue({ ...EXPENSE, isRecurring: true })
+
+    await updateExpenseForUser(USER_ID, 'exp-1', { amount: 950 })
+
+    expect(mockPrisma.payment.deleteMany).not.toHaveBeenCalled()
   })
 
   it('changes only the amount when the date is unchanged (snooze kept)', async () => {
@@ -309,14 +351,26 @@ describe('month-end recurring bills', () => {
       startDate: new Date(2026, 0, 31),
       nextDueDate: new Date(2026, 1, 28),
     })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 2, 1, 10, 0)) // paid on Mar 1
     mockPrisma.payment.findFirst
       .mockResolvedValueOnce({ ...PAYMENT, dueDate: new Date(2026, 1, 28) }) // unpaid Feb payment
-      .mockResolvedValueOnce(null) // no duplicate next payment
+      .mockResolvedValueOnce({ dueDate: new Date(2026, 1, 28) }) // latest in the schedule
+      .mockResolvedValueOnce({ dueDate: new Date(2026, 2, 31) }) // earliest open afterwards
 
-    await markExpensePaid(USER_ID, 'exp-1')
+    try {
+      await markExpensePaid(USER_ID, 'exp-1')
+    } finally {
+      vi.useRealTimers()
+    }
 
+    expect(mockPrisma.payment.create).toHaveBeenCalledTimes(1)
     expect(mockPrisma.payment.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ dueDate: new Date(2026, 2, 31) }),
+    })
+    expect(mockPrisma.expense.update).toHaveBeenCalledWith({
+      where: { id: 'exp-1' },
+      data: { nextDueDate: new Date(2026, 2, 31) },
     })
   })
 
@@ -329,5 +383,112 @@ describe('month-end recurring bills', () => {
     await createExpenseForUser(USER_ID, { title: 'Rent', amount: 800, currency: 'GEL', nextDueDate: due })
 
     expect(mockPrisma.expense.create.mock.calls[0][0].data.startDate).toBe(due)
+  })
+})
+
+describe('skipExpensePaymentForUser', () => {
+  const RECURRING = {
+    ...EXPENSE,
+    isRecurring: true,
+    recurrenceRule: 'RRULE:FREQ=MONTHLY;INTERVAL=1',
+    startDate: new Date(2026, 7, 5),
+    nextDueDate: new Date(2026, 7, 5),
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 7, 3, 10, 0)) // Aug 3, bill due Aug 5
+    mockPrisma.expense.findFirst.mockResolvedValue(RECURRING)
+    mockPrisma.payment.updateMany.mockResolvedValue({ count: 1 })
+    mockPrisma.payment.findFirst
+      .mockResolvedValueOnce({ ...PAYMENT, dueDate: new Date(2026, 7, 5) }) // current open payment
+      .mockResolvedValueOnce({ dueDate: new Date(2026, 7, 5) }) // latest in the schedule
+      .mockResolvedValueOnce(null) // nothing open once it is skipped
+    mockPrisma.expense.findUnique.mockResolvedValue({
+      ...RECURRING,
+      nextDueDate: new Date(2026, 8, 5),
+      payments: [],
+    })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('marks the current payment skipped, with no ledger entry, and moves to next month', async () => {
+    const result = await skipExpensePaymentForUser(USER_ID, 'exp-1')
+
+    expect(result.success).toBe(true)
+    expect(mockPrisma.payment.findFirst.mock.calls[0][0]).toEqual({
+      where: { expenseId: 'exp-1', paid: false, skippedAt: null },
+      orderBy: { dueDate: 'asc' },
+    })
+    expect(mockPrisma.payment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'pay-1', paid: false, skippedAt: null },
+      data: { skippedAt: new Date(2026, 7, 3, 10, 0) },
+    })
+    expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
+    expect(mockPrisma.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ expenseId: 'exp-1', dueDate: new Date(2026, 8, 5), paid: false }),
+    })
+    expect(mockPrisma.expense.update).toHaveBeenCalledWith({
+      where: { id: 'exp-1' },
+      data: { nextDueDate: new Date(2026, 8, 5) },
+    })
+  })
+
+  it("rejects an expense the user doesn't own (owner-scoped lookup)", async () => {
+    mockPrisma.expense.findFirst.mockResolvedValue(null)
+
+    const result = await skipExpensePaymentForUser(USER_ID, 'exp-1')
+
+    expect(result.success).toBe(false)
+    expect(mockPrisma.expense.findFirst).toHaveBeenCalledWith({
+      where: { id: 'exp-1', userId: USER_ID },
+    })
+    expect(mockPrisma.payment.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('refuses a one-off bill', async () => {
+    mockPrisma.expense.findFirst.mockResolvedValue(EXPENSE)
+
+    const result = await skipExpensePaymentForUser(USER_ID, 'exp-1')
+
+    expect(result).toEqual({ success: false, error: 'Only a recurring payment can be skipped' })
+    expect(mockPrisma.payment.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when the payment was paid or skipped meanwhile', async () => {
+    mockPrisma.payment.updateMany.mockResolvedValue({ count: 0 })
+
+    const result = await skipExpensePaymentForUser(USER_ID, 'exp-1')
+
+    expect(result.success).toBe(false)
+    expect(mockPrisma.payment.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('getExpensesForUser fills recurring bills first', () => {
+  it('runs the schedule fill for this user before reading', async () => {
+    mockPrisma.expense.findMany.mockResolvedValue([])
+
+    const result = await getExpensesForUser(USER_ID)
+
+    expect(result.success).toBe(true)
+    // fill query (recurring bills of this user), then the list query
+    expect(mockPrisma.expense.findMany).toHaveBeenCalledTimes(2)
+    expect(mockPrisma.expense.findMany.mock.calls[0][0].where).toEqual({
+      userId: USER_ID,
+      isRecurring: true,
+      recurrenceRule: { not: null },
+    })
+  })
+
+  it('still lists the bills when the fill fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockPrisma.expense.findMany
+      .mockRejectedValueOnce(new Error('lock timeout'))
+      .mockResolvedValueOnce([])
+
+    const result = await getExpensesForUser(USER_ID)
+
+    expect(result).toEqual({ success: true, data: [] })
   })
 })

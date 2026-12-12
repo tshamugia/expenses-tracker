@@ -2,7 +2,8 @@
 
 import { motion } from 'framer-motion'
 import { Badge } from '@/components/ui/badge'
-import { Edit2, Trash2, CheckCircle, CreditCard } from 'lucide-react'
+import { Edit2, Trash2, CheckCircle, CreditCard, SkipForward } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import type { ExpenseListItem } from '@/types/expense-types'
 import type { Currency } from '@/types/settings-types'
 import { formatCurrency } from '@/lib/utils/currency-helpers'
@@ -16,6 +17,8 @@ interface ExpenseRowProps {
   onEdit?: (expense: ExpenseListItem) => void
   onDelete?: (id: string) => void
   onMarkPaid?: (id: string) => void
+  /** Skip the current occurrence of a recurring bill */
+  onSkip?: (id: string) => void
   defaultCurrency?: Currency
   currencyRates?: {
     usd: { code: string; rate: number } | null
@@ -43,9 +46,12 @@ export function ExpenseRow({
   onEdit,
   onDelete,
   onMarkPaid,
+  onSkip,
   defaultCurrency = 'GEL',
   currencyRates,
 }: ExpenseRowProps) {
+  const t = useTranslations('FixedExpenses')
+  const canSkip = expense.isRecurring && !expense.isPaid && !!onSkip
   const expenseCurrency = (expense.currency || 'GEL') as Currency
   const showConversion = expenseCurrency !== defaultCurrency && currencyRates
 
@@ -97,6 +103,11 @@ export function ExpenseRow({
           {expense.nextDueDate && (
             <span className="hidden sm:inline">Due {formatExpenseDate(expense.nextDueDate)}</span>
           )}
+          {(expense.dueCount ?? 0) > 1 && (
+            <span className="font-medium text-red-600 dark:text-red-400">
+              {t('dueCount', { count: expense.dueCount ?? 0 })}
+            </span>
+          )}
           {expense.paymentCard && (
             <>
               <span className="hidden sm:inline">•</span>
@@ -143,6 +154,16 @@ export function ExpenseRow({
             title="Mark as paid"
           >
             <CheckCircle className="h-4 w-4" />
+          </button>
+        )}
+        {canSkip && (
+          <button
+            onClick={() => onSkip!(expense.id)}
+            className="inline-flex items-center justify-center rounded-md p-2 text-slate-600 hover:bg-slate-100 transition-colors dark:text-slate-300 dark:hover:bg-slate-700/40"
+            title={t('skipHint')}
+            aria-label={t('skipHint')}
+          >
+            <SkipForward className="h-4 w-4" />
           </button>
         )}
         {onEdit && (

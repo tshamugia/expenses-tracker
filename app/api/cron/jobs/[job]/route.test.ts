@@ -24,6 +24,9 @@ vi.mock('@/lib/services/notification-service', () => ({
 vi.mock('@/lib/services/reserve-target-service', () => ({
   recalcAllReserveTargets: mocks.reserve,
 }))
+vi.mock('@/lib/services/recurring-payments', () => ({
+  ensureRecurringPaymentsForAllUsers: vi.fn().mockResolvedValue(0),
+}))
 vi.mock('@/lib/services/plan-cron', () => ({
   autoCloseElapsedMonths: mocks.autoClose,
   generateMonthlyPlansForAllUsers: mocks.generate,

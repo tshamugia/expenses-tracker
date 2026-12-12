@@ -24,6 +24,9 @@ vi.mock('@/lib/services/notification-service', () => ({
 vi.mock('@/lib/services/reserve-target-service', () => ({
   recalcAllReserveTargets: mocks.reserve,
 }))
+vi.mock('@/lib/services/recurring-payments', () => ({
+  ensureRecurringPaymentsForAllUsers: vi.fn().mockResolvedValue(0),
+}))
 vi.mock('@/lib/services/plan-cron', () => ({
   autoCloseElapsedMonths: mocks.autoClose,
   generateMonthlyPlansForAllUsers: mocks.generate,
@@ -111,13 +114,14 @@ describe('cron: response', () => {
     expect(body).toMatchObject({
       success: true,
       accruedCount: 3,
+      recurringPaymentsCreated: 0,
       sentCount: 3,
       errorCount: 1,
       errors: ['bounce'],
       monthsAutoClosed: 0,
       closeReminders: 0,
     })
-    expect(body.jobs).toHaveLength(7)
+    expect(body.jobs).toHaveLength(8)
     expect(typeof body.duration).toBe('number')
     expect(typeof body.timestamp).toBe('string')
   })

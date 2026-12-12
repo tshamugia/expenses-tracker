@@ -34,6 +34,7 @@ missed call is caught up on the next one.
 | Job | Runs | Catch-up |
 |---|---|---|
 | `income-accrual` | every call | creates each stable income's monthly entry once (up to 12 months back) |
+| `recurring-payments` | every call | gives each recurring bill its due payments and the next one, even when an earlier one was never marked paid (adds only after the latest existing payment) |
 | `payment-reminders` | once per day | the day's reminders; overdue reminders are sent once per payment |
 | `debt-reminders` | once per day | upcoming and overdue installments, deduped per event |
 | `month-auto-close` | every call | closes every still-open month that has ended |

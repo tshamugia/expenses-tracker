@@ -21,6 +21,7 @@ import {
   updateExpense,
   deleteExpense,
   markExpensePaid,
+  skipExpensePayment,
 } from '@/lib/actions/expense-actions'
 import {
   buildRecurrenceRule,
@@ -28,6 +29,7 @@ import {
   type RecurrenceFrequency,
 } from '@/lib/utils/date-helpers'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
 
 interface ExpensesClientProps {
   initialExpenses: SerializedExpenseWithRelations[]
@@ -50,6 +52,11 @@ export function transformExpense(expense: SerializedExpenseWithRelations): Expen
   // Day-granular: a payment due today is not overdue (the due date is stored as
   // midnight UTC, which is already 04:00 in Tbilisi)
   const isOverdue = !isPaid && isPastDueDay(nextDueDate)
+  // Open payments due by today (missed months show as "2 due")
+  const now = new Date()
+  const dueCount = (expense.payments ?? []).filter(
+    (p) => !p.paid && !p.skippedAt && !isAfterToday(p.dueDate, now)
+  ).length
 
   return {
     id: expense.id,
@@ -64,6 +71,7 @@ export function transformExpense(expense: SerializedExpenseWithRelations): Expen
     nextDueDate: nextDueDate || null,
     isPaid,
     isOverdue,
+    dueCount,
     paymentCard: expense.paymentCard
       ? {
           id: expense.paymentCard.id,
@@ -74,6 +82,13 @@ export function transformExpense(expense: SerializedExpenseWithRelations): Expen
         }
       : null,
   }
+}
+
+/** The due date's calendar day is after today's. */
+function isAfterToday(date: Date | string, now: Date): boolean {
+  const end = new Date(now)
+  end.setHours(23, 59, 59, 999)
+  return new Date(date) > end
 }
 
 // Convert the form's recurrence option into the fields the server action expects
@@ -102,6 +117,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
 
   const [, startTransition] = useTransition()
   const runOnce = useSingleFlight()
+  const t = useTranslations('FixedExpenses')
 
   // Initialize store with server data
   useEffect(() => {
@@ -314,6 +330,31 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
       }
     }, `mark-paid:${id}`)
 
+  /**
+   * SKIP: the current occurrence of a recurring bill is not due this time
+   */
+  const handleSkipExpense = (id: string) =>
+    runOnce(async () => {
+      try {
+        const result = await skipExpensePayment(id)
+        if (result.success && result.data) {
+          const next = transformExpense({ ...result.data, paymentCard: null })
+          optimisticUpdate(id, {
+            nextDueDate: next.nextDueDate,
+            isPaid: next.isPaid,
+            isOverdue: next.isOverdue,
+            dueCount: next.dueCount,
+          })
+          toast.success(t('skipped'))
+        } else {
+          toast.error(t('skipFailed'), { description: result.error })
+        }
+      } catch (err) {
+        console.error('Error skipping payment:', err)
+        toast.error(t('skipFailed'))
+      }
+    }, `skip:${id}`)
+
   return (
     <ExpensesUI
       initialExpenses={expenses}
@@ -322,6 +363,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
       onUpdateExpense={handleUpdateExpense}
       onDeleteExpense={handleDeleteExpense}
       onMarkPaidExpense={handleMarkPaidExpense}
+      onSkipExpense={handleSkipExpense}
       userId={userId}
       defaultCurrency={defaultCurrency}
       currencyRates={currencyRates}

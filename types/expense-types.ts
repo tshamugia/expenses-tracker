@@ -57,4 +57,6 @@ export interface ExpenseListItem {
   paymentCard: PaymentCardInfo | null
   /** Free-text notes; optional so list builders that don't need it can omit it */
   description?: string | null
+  /** Open (unpaid, not skipped) payments already due by today; >1 = missed months */
+  dueCount?: number
 }

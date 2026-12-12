@@ -13,6 +13,7 @@ export function summarizeCronRun(results: CronJobResult[], durationMs: number) {
   return {
     success: results.every((r) => r.status !== 'failed'),
     accruedCount: countOf('income-accrual'),
+    recurringPaymentsCreated: countOf('recurring-payments'),
     sentCount: countOf('payment-reminders') + countOf('debt-reminders'),
     reserveRecalcCount: countOf('reserve-recalc'),
     plansGenerated: countOf('plan-generation'),

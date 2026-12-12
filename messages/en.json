@@ -389,6 +389,13 @@
     "variable": "Variable",
     "categories": "Categories"
   },
+  "FixedExpenses": {
+    "skip": "Skip",
+    "skipHint": "Skip this payment (not due this time)",
+    "skipped": "Payment skipped — moved to the next due date",
+    "skipFailed": "Could not skip the payment",
+    "dueCount": "{count} due"
+  },
   "QuickAdd": {
     "title": "Add expense",
     "amount": "Amount",
