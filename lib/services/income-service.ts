@@ -28,7 +28,11 @@ import type {
   SerializedIncomeSource,
   UpdateIncomeSourceInput,
 } from '@/types/income-types'
-import type { SerializedTransaction, TransactionListItem } from '@/types/transaction-types'
+import type {
+  EntrySource,
+  SerializedTransaction,
+  TransactionListItem,
+} from '@/types/transaction-types'
 
 export function serializeIncomeSource(source: {
   expectedAmount: unknown
@@ -150,11 +154,15 @@ export function archiveIncomeSourceForUser(
   return updateIncomeSourceForUser(userId, id, { isActive: false })
 }
 
-/** Record an income fact into the ledger. Returns the updated month total. */
+/**
+ * Record an income fact into the ledger. Returns the updated month total.
+ * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
+ */
 export async function recordIncomeForUser(
   userId: string,
   input: RecordIncomeInput,
-  now: Date = new Date()
+  now: Date = new Date(),
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<{ transaction: SerializedTransaction; monthTotal: number }>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return fail('Amount must be greater than zero')
@@ -187,7 +195,7 @@ export async function recordIncomeForUser(
       date: input.date ?? now,
       incomeSourceId: input.incomeSourceId ?? null,
       description: input.description?.trim() || null,
-      entrySource: 'MANUAL',
+      entrySource,
     },
   })
 

@@ -39,6 +39,7 @@ import type {
   UpdateGoalInput,
   WithdrawInput,
 } from '@/types/goal-types'
+import type { EntrySource } from '@/types/transaction-types'
 
 export function validateGoalInput(input: CreateGoalInput): string | null {
   if (!input.name?.trim()) return 'Goal name is required'
@@ -270,12 +271,14 @@ async function sumSaved(goalId: string): Promise<number> {
  * the ledger as an EXPENSE (money moved from spendable into savings) — atomic.
  * Crossing the target fires the milestone: reserve → stage notification (stays
  * ACTIVE); normal goal → status ACHIEVED + notification.
+ * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
  */
 export async function contributeToGoalForUser(
   userId: string,
   goalId: string,
   input: ContributeInput,
-  now: Date = new Date()
+  now: Date = new Date(),
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<{ achieved: boolean }>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return fail('Amount must be greater than zero')
@@ -299,7 +302,7 @@ export async function contributeToGoalForUser(
         currency: goal.currency,
         date,
         description: goal.name,
-        entrySource: 'MANUAL',
+        entrySource,
       },
     })
     await tx.goalContribution.create({
@@ -342,12 +345,14 @@ export async function contributeToGoalForUser(
  * returned to spendable) — atomic. Cannot exceed the amount saved.
  * The mirrored INCOME is not earned income: income actuals, the income
  * forecast and the windfall check leave it out (see goal-withdrawals.ts).
+ * `entrySource`: MANUAL from the app, CLAUDE from the MCP server.
  */
 export async function withdrawFromGoalForUser(
   userId: string,
   goalId: string,
   input: WithdrawInput,
-  now: Date = new Date()
+  now: Date = new Date(),
+  entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<void>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return fail('Amount must be greater than zero')
@@ -373,7 +378,7 @@ export async function withdrawFromGoalForUser(
         currency: goal.currency,
         date,
         description: `${goal.name} — withdrawal`,
-        entrySource: 'MANUAL',
+        entrySource,
       },
     })
     await tx.goalContribution.create({
