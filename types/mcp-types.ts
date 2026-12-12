@@ -72,3 +72,19 @@ export interface ActivityPage {
   total: number
   hasMore: boolean
 }
+
+/** A Claude write waiting for the user's confirmation (PendingAction), as Settings shows it. */
+export interface PendingActionItem {
+  id: string
+  /** MCP tool name, e.g. "apply_prepayment". */
+  action: string
+  /** The validated tool input that will run on confirmation. */
+  payload: unknown
+  clientName: string | null
+  /** Goal / debt / category name the action targets, when known. */
+  subject: string | null
+  /** Currency of the amount in the payload, when known. */
+  currency: string | null
+  expiresAt: Date
+  createdAt: Date
+}

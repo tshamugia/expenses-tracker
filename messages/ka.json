@@ -623,7 +623,28 @@
       "REJECTED": "უარყოფილია",
       "PENDING_CONFIRMATION": "ელოდება დადასტურებას",
       "ERROR": "ვერ შესრულდა"
-    }
+    },
+    "notificationTitle": "{client} თქვენს დადასტურებას ელოდება",
+    "notificationMessage": "Claude-მა თქვენს ფინანსებში ცვლილება შემოგთავაზათ. დაადასტურეთ ან უარყავით ის 15 წუთის განმავლობაში: პარამეტრები → Claude-ის აქტივობა.",
+    "pendingTitle": "ელოდება თქვენს დადასტურებას",
+    "pendingHint": "ჯერ არაფერი ჩაწერილა. დადასტურებისას ცვლილება ერთხელ შესრულდება, ზუსტად ისე, როგორც შემოგთავაზეს.",
+    "pendingAction": {
+      "add_transaction": "ხარჯის ჩაწერა: {amount}",
+      "contribute_to_goal": "მიზანზე შენატანი: {amount}",
+      "apply_prepayment": "ვალის წინსწრებით დაფარვა: {amount}",
+      "other": "მოქმედება: {action}"
+    },
+    "prepaymentType": {
+      "lump_sum": "ერთჯერადი შენატანი",
+      "extra_monthly": "დამატებით ყოველთვე"
+    },
+    "proposedBy": "შემომთავაზებელი: {client}",
+    "expiresAt": "ვადა: {time}-მდე",
+    "confirm": "დადასტურება",
+    "reject": "უარყოფა",
+    "confirmed": "შესრულდა — ცვლილება შევიდა",
+    "rejected": "შეთავაზება უარყოფილია",
+    "decisionFailed": "ვერ შესრულდა: {error}"
   },
   "OAuthConsent": {
     "title": "{client} ითხოვს წვდომას თქვენს ExtraTracker მონაცემებზე",

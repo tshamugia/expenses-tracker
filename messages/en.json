@@ -623,7 +623,28 @@
       "REJECTED": "Rejected",
       "PENDING_CONFIRMATION": "Awaiting confirmation",
       "ERROR": "Failed"
-    }
+    },
+    "notificationTitle": "{client} is asking for your confirmation",
+    "notificationMessage": "Claude proposed a change to your finances. Confirm or reject it in Settings → Claude activity within 15 minutes.",
+    "pendingTitle": "Waiting for your confirmation",
+    "pendingHint": "Nothing has been written yet. Confirming runs the change once, exactly as proposed.",
+    "pendingAction": {
+      "add_transaction": "Record an expense of {amount}",
+      "contribute_to_goal": "Put {amount} into a goal",
+      "apply_prepayment": "Prepay {amount} on a debt",
+      "other": "Run {action}"
+    },
+    "prepaymentType": {
+      "lump_sum": "one-off payment",
+      "extra_monthly": "extra every month"
+    },
+    "proposedBy": "Proposed by {client}",
+    "expiresAt": "expires at {time}",
+    "confirm": "Confirm",
+    "reject": "Reject",
+    "confirmed": "Done — the change was made",
+    "rejected": "Proposal rejected",
+    "decisionFailed": "Could not complete: {error}"
   },
   "OAuthConsent": {
     "title": "{client} wants to access your ExtraTracker data",
