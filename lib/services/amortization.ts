@@ -221,6 +221,19 @@ export function summarizeSchedule(schedule: ScheduleRow[]): ScheduleSummary {
   }
 }
 
+/**
+ * Principal still owed on a schedule: the sum of the unpaid rows' principalPart.
+ * Order-independent. Never read the last row's remainingPrincipal for this —
+ * it is the balance after the final installment, so it is always 0.
+ */
+export function remainingPrincipalOf(
+  schedule: ReadonlyArray<{ paid: boolean; principalPart: number }>
+): number {
+  return roundMoney(
+    schedule.reduce((sum, row) => (row.paid ? sum : sum + row.principalPart), 0)
+  )
+}
+
 export type PrepaymentSimResult = {
   monthsSaved: number
   interestSaved: number

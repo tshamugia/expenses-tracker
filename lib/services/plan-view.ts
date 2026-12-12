@@ -13,7 +13,7 @@ import {
   getDaysInMonth,
 } from 'date-fns'
 import prisma from '@/lib/db/prisma'
-import { roundMoney } from '@/lib/services/amortization'
+import { remainingPrincipalOf, roundMoney } from '@/lib/services/amortization'
 import type { DeficitInfo } from '@/lib/services/plan-engine'
 import { calcVerdict } from '@/lib/services/verdict'
 import { computeCompletionPct } from '@/lib/services/month-close'
@@ -158,6 +158,21 @@ async function computeWindfallProposal(
 // --- stability + dashboard ---------------------------------------------------
 
 /**
+ * Principal still owed on one debt, in the debt's own currency: the sum of the
+ * unpaid installments' principal (same rule as the Debts page). A debt with no
+ * schedule rows falls back to its starting principal.
+ */
+function debtRemainingPrincipal(debt: {
+  principal: unknown
+  schedule: ReadonlyArray<{ paid: boolean; principalPart: unknown }>
+}): number {
+  if (debt.schedule.length === 0) return Number(debt.principal)
+  return remainingPrincipalOf(
+    debt.schedule.map((r) => ({ paid: r.paid, principalPart: Number(r.principalPart) }))
+  )
+}
+
+/**
  * The stability path: current stage, main-goal cards (debt-free + 3-month
  * reserve), net position and its 6-month trend, and the verdict history.
  */
@@ -176,7 +191,7 @@ export async function computeStabilityProgress(
     }),
     prisma.debt.findMany({
       where: { userId, status: 'ACTIVE' },
-      include: { schedule: { select: { paid: true, principalPart: true, remainingPrincipal: true, seq: true } } },
+      include: { schedule: { select: { paid: true, principalPart: true, seq: true } } },
     }),
     prisma.monthClose.findMany({
       where: { plan: { userId } },
@@ -204,9 +219,7 @@ export async function computeStabilityProgress(
   // Debt totals + pace
   const debtInputs = debts.map((d) => {
     const paidPrincipal = d.schedule.filter((s) => s.paid).reduce((s, r) => s + toDefault(Number(r.principalPart), d.currency), 0)
-    const remaining = d.schedule.length
-      ? toDefault(Number(d.schedule[d.schedule.length - 1].remainingPrincipal), d.currency)
-      : toDefault(Number(d.principal), d.currency)
+    const remaining = toDefault(debtRemainingPrincipal(d), d.currency)
     const paidCount = d.schedule.filter((s) => s.paid).length
     const monthlyPrincipalAvg = paidCount > 0 ? paidPrincipal / paidCount : 0
     return {
@@ -352,10 +365,7 @@ export async function buildDashboardData(userId: string, now: Date): Promise<Das
     stability,
     debts: {
       totalRemainingPrincipal: roundMoney(
-        debts.reduce((s, d) => {
-          const rem = d.schedule.length ? Number(d.schedule[d.schedule.length - 1].remainingPrincipal) : Number(d.principal)
-          return s + toDefault(rem, d.currency)
-        }, 0)
+        debts.reduce((s, d) => s + toDefault(debtRemainingPrincipal(d), d.currency), 0)
       ),
       nextPayment,
     },

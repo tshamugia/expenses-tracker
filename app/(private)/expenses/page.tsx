@@ -25,8 +25,8 @@ export default async function ExpensesPage({
   // Fetch expenses, ledger, categories, user settings, and currency rates
   const [result, categories, settingsResult, currencyRates, transactionsResult, spendResult] =
     await Promise.all([
-      getExpenses(userId),
-      getUserCategories(userId),
+      getExpenses(),
+      getUserCategories(),
       getUserSettings(),
       getMainCurrencyRates(),
       getTransactions({ type: 'EXPENSE', page: 1, pageSize: 20 }),

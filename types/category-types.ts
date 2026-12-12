@@ -33,7 +33,6 @@ export type CategoryKind = 'FIXED' | 'VARIABLE'
 
 // Input for creating a category
 export interface CreateCategoryInput {
-  userId: string
   categoryName: string
   color?: string
   kind?: CategoryKind

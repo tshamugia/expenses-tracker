@@ -26,7 +26,7 @@ interface CategoriesClientProps {
   userId: string
 }
 
-export function CategoriesClient({ initialCategories, userId }: CategoriesClientProps) {
+export function CategoriesClient({ initialCategories }: CategoriesClientProps) {
   const [categories, setCategories] = useState<SerializedCategory[]>(initialCategories)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<SerializedCategory | null>(null)
@@ -38,7 +38,6 @@ export function CategoriesClient({ initialCategories, userId }: CategoriesClient
     setIsSubmitting(true)
     try {
       const result = await createCategory({
-        userId,
         categoryName: data.categoryName,
         color: data.color,
       })
@@ -68,7 +67,7 @@ export function CategoriesClient({ initialCategories, userId }: CategoriesClient
 
     setIsSubmitting(true)
     try {
-      const result = await updateCategory(editingCategory.id, userId, {
+      const result = await updateCategory(editingCategory.id, {
         categoryName: data.categoryName,
         color: data.color,
       })
@@ -100,7 +99,7 @@ export function CategoriesClient({ initialCategories, userId }: CategoriesClient
 
     setIsDeleting(true)
     try {
-      const result = await deleteCategory(deleteCategoryId, userId)
+      const result = await deleteCategory(deleteCategoryId)
 
       if (result.success) {
         setCategories((prev) => prev.filter((cat) => cat.id !== deleteCategoryId))
