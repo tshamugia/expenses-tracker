@@ -10,11 +10,7 @@ import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { changePassword } from '@/lib/actions/password-reset-actions'
 
-interface ChangePasswordFormProps {
-  userId: string
-}
-
-export function ChangePasswordForm({ userId }: ChangePasswordFormProps) {
+export function ChangePasswordForm() {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -46,7 +42,7 @@ export function ChangePasswordForm({ userId }: ChangePasswordFormProps) {
     setIsLoading(true)
 
     try {
-      const result = await changePassword(userId, currentPassword, newPassword)
+      const result = await changePassword(currentPassword, newPassword)
 
       if (result.success) {
         toast.success('Password changed successfully!')

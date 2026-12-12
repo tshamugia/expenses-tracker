@@ -11,11 +11,7 @@ import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { setUserPassword } from '@/lib/actions/auth-actions'
 
-interface SetPasswordFormProps {
-  userId: string
-}
-
-export function SetPasswordForm({ userId }: SetPasswordFormProps) {
+export function SetPasswordForm() {
   const router = useRouter()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -46,7 +42,7 @@ export function SetPasswordForm({ userId }: SetPasswordFormProps) {
     setIsLoading(true)
 
     try {
-      const result = await setUserPassword(userId, password)
+      const result = await setUserPassword(password)
 
       if (result.success) {
         toast.success('Password set successfully!')

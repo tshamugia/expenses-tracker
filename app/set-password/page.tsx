@@ -24,7 +24,7 @@ export default async function SetPasswordPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-50 via-white to-purple-50 p-4">
-      <SetPasswordForm userId={session.user.id} />
+      <SetPasswordForm />
     </div>
   )
 }
