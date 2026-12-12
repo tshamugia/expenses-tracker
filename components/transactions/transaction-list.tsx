@@ -10,6 +10,7 @@
 import { useEffect, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -43,6 +44,7 @@ export function TransactionList({
   pageSize = 20,
 }: TransactionListProps) {
   const t = useTranslations('TransactionList')
+  const dateLocale = useDateFnsLocale()
   const { transactions, setTransactions, appendTransactions, optimisticRemove, optimisticAdd } =
     useTransactionStore()
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
@@ -150,7 +152,7 @@ export function TransactionList({
                       )}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {format(new Date(transaction.date), 'dd MMM yyyy')}
+                      {format(new Date(transaction.date), 'dd MMM yyyy', { locale: dateLocale })}
                       {transaction.expenseId && ` · ${t('fromFixed')}`}
                     </p>
                   </div>

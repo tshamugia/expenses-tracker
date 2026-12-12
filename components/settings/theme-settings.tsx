@@ -3,25 +3,28 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
+import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { Moon, Sun, Monitor, Loader2, Check } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { updateUserSettings } from '@/lib/actions/settings-actions'
+import { isTheme } from '@/lib/utils/settings-validation'
 import type { UserSettings, Theme } from '@/types/settings-types'
 
 interface ThemeSettingsProps {
   settings: UserSettings
 }
 
-const themes: Array<{ value: Theme; label: string; icon: typeof Sun }> = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
+const themes: Array<{ value: Theme; icon: typeof Sun }> = [
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
+  { value: 'system', icon: Monitor },
 ]
 
 export function ThemeSettings({ settings }: ThemeSettingsProps) {
+  const t = useTranslations('ThemeSettings')
   const router = useRouter()
   const { theme: currentTheme, setTheme } = useTheme()
   const [isLoading, setIsLoading] = useState(false)
@@ -45,15 +48,15 @@ export function ThemeSettings({ settings }: ThemeSettingsProps) {
       })
 
       if (result.success) {
-        toast.success(`Theme changed to ${newTheme}`)
+        toast.success(t('changed', { theme: t(newTheme) }))
         router.refresh()
       } else {
-        toast.error(result.error)
+        toast.error(t('updateFailed'))
         // Revert on error
         setTheme(settings.theme)
       }
     } catch (error) {
-      toast.error('Failed to update theme')
+      toast.error(t('updateFailed'))
       console.error('Theme update error:', error)
       // Revert on error
       setTheme(settings.theme)
@@ -71,15 +74,13 @@ export function ThemeSettings({ settings }: ThemeSettingsProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Sun className="h-5 w-5" />
-          Theme Preference
+          {t('title')}
         </CardTitle>
-        <CardDescription>
-          Choose your preferred color theme for the application
-        </CardDescription>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-3 gap-2 sm:gap-4">
-          {themes.map(({ value, label, icon: Icon }) => {
+          {themes.map(({ value, icon: Icon }) => {
             const isActive = currentTheme === value
             return (
               <Button
@@ -96,29 +97,29 @@ export function ThemeSettings({ settings }: ThemeSettingsProps) {
                   <Check className="absolute top-2 right-2 h-4 w-4" />
                 )}
                 <Icon className="h-6 w-6" />
-                <span className="text-sm">{label}</span>
+                <span className="text-sm">{t(value)}</span>
               </Button>
             )
           })}
         </div>
 
         <div className="rounded-lg bg-muted p-4">
-          <p className="text-sm font-medium mb-2">Theme Preview</p>
+          <p className="text-sm font-medium mb-2">{t('preview')}</p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label className="text-xs">Background</Label>
+              <Label className="text-xs">{t('background')}</Label>
               <div className="h-12 rounded-md bg-background border" />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">Primary</Label>
+              <Label className="text-xs">{t('primary')}</Label>
               <div className="h-12 rounded-md bg-primary" />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">Card</Label>
+              <Label className="text-xs">{t('card')}</Label>
               <div className="h-12 rounded-md bg-card border" />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">Muted</Label>
+              <Label className="text-xs">{t('muted')}</Label>
               <div className="h-12 rounded-md bg-muted" />
             </div>
           </div>
@@ -126,8 +127,10 @@ export function ThemeSettings({ settings }: ThemeSettingsProps) {
 
         <p className="text-xs text-muted-foreground">
           {currentTheme === 'system'
-            ? 'Theme will automatically match your system preferences'
-            : `Currently using ${currentTheme} theme`}
+            ? t('systemHint')
+            : isTheme(currentTheme)
+              ? t('currentHint', { theme: t(currentTheme) })
+              : null}
         </p>
       </CardContent>
     </Card>

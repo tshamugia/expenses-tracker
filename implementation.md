@@ -54,19 +54,14 @@ docker run --rm extracker:local node node_modules/prisma/build/index.js -v   # p
 
 | Job | Does |
 |-----|------|
-| `verify` | `npm ci` → `prisma generate` → `npm run lint` (**non-blocking** — see note) → `npx tsc --noEmit` (**hard gate**). **No test suite exists yet** — the test step is a documented no-op. |
+| `verify` | `npm ci` → `prisma generate` → `npm run lint -- --max-warnings=0` (**hard gate**) → `npx tsc --noEmit` (**hard gate**) → `npm run test` (Vitest, **hard gate**). |
 | `build-and-push` | Logs in to GHCR with `GITHUB_TOKEN`; builds with Buildx + GHA cache; tags via `metadata-action`: `latest`, `sha-<short>`, semver on `v*`. Passes `NEXT_PUBLIC_VAPID_PUBLIC_KEY` build-arg. |
 | `deploy` | `railway redeploy --service <name> --yes` (only on `main`/tags), which re-pulls the image and runs the pre-deploy migration. |
 
 Permissions on the build job: `contents: read`, `packages: write`, `id-token: write`.
 
-> **Lint gate note.** `npm run lint` currently reports 23 pre-existing errors in tracked source
-> (11 `no-explicit-any`, 4 unescaped JSX entities, 4 `react-hooks/set-state-in-effect`,
-> 1 `react-hooks/static-components`, 1 `require()` in `test-connection.js`, 2 more `any`) — all
-> unrelated to deployment. The lint step is therefore `continue-on-error: true` (visible but
-> non-blocking); **typecheck is the hard gate**. Clear this debt in a separate PR, then flip lint
-> back to blocking. (The huge local lint count comes from an untracked stray `apps/` dir + `.nx/`
-> cache, which never reach CI or the image.)
+> **Lint gate note.** Lint is a hard gate (since 2026-12-12): `npm run lint -- --max-warnings=0`
+> fails the job on any error or warning, in both `pr-checks` and `build-and-publish`.
 
 **GHCR visibility:** the package is **public**, so Railway pulls it with no registry credentials.
 (To make it public: GitHub → your profile → Packages → `extracker` → Package settings → Change visibility → Public.
@@ -115,12 +110,13 @@ Set on the Railway **extracker** service (`railway variables --set '<KEY>=<VALUE
 | `AUTH_SECRET` | `openssl rand -base64 32` |
 | `AUTH_URL` / `NEXTAUTH_URL` | the generated Railway domain (https) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from Google Cloud Console |
-| `CRON_SECRET` | `openssl rand -base64 32` |
+| `CRON_SECRET` | `openssl rand -base64 32` — sent by the scheduler that calls the cron endpoint (`docs/cron.md`) |
 | `RESEND_API_KEY` | optional (console-logs emails if unset) |
 | `EMAIL_FROM` | sender on a Resend-verified domain, e.g. `ExtraTracker <noreply@your-domain>`; if unset falls back to `onboarding@resend.dev`, which only delivers to the Resend account owner |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | optional (`npx web-push generate-vapid-keys`) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | equals `VAPID_PUBLIC_KEY` (also a repo Variable for the build-arg) |
 | `MCP_TOKEN_PEPPER` | `openssl rand -base64 32` — hashes MCP personal access tokens (`docs/mcp-server.md`) |
+| `BILLING_ENABLED` | optional, default off — leave unset until real billing exists. When off, subscription plans are hidden (Settings, landing pricing) and `upgradeSubscription` refuses; `true`/`1`/`yes`/`on` turns them back on (`lib/utils/billing.ts`) |
 
 `SUPABASE_*` are **not** required on Railway (used only by local scripts + the test route).
 `.env` is gitignored (`.env*`); `.env.example` is the tracked template (`!.env.example`).
@@ -150,6 +146,9 @@ After setting the Google vars, add the production callback URL in Google Cloud C
    # {"status":"healthy","database":"connected", ...}
    ```
 5. Confirm migrations: `railway run --service extracker npx prisma migrate status` → all applied.
+6. Scheduled jobs: make sure something calls `POST https://<railway-domain>/api/cron/send-notifications`
+   with `Authorization: Bearer <CRON_SECRET>` hourly — a separate Railway cron service or an external
+   scheduler, never a cron schedule on the web service itself. Setup and checks: `docs/cron.md`.
 
 ## 6. Rollback
 

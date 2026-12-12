@@ -43,6 +43,7 @@ model User {
   mcpOAuthGrants  McpOAuthGrant[]
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
   incomeAccrualSkips IncomeAccrualSkip[]
+  auditLogs      AuditLog[]
   importBatches  ImportBatch[]
   categoryRules  CategoryRule[]
 }
@@ -85,6 +86,26 @@ model McpAccessToken {
 
   @@index([userId])
   @@index([grantId])
+}
+
+// Phase 5 safety layer: one row per write an MCP client (Claude) attempted,
+// shown to the user as the "Claude activity" log in Settings. Never holds a
+// secret: the token is referenced by id and the input is a redacted summary.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  actor      String   // "CLAUDE" (MCP tool call) | "USER" (in-app decision on a Claude proposal)
+  action     String   // MCP tool name, e.g. "add_transaction"
+  tokenId    String?  @db.Uuid // McpAccessToken that made the call (id only)
+  clientName String?  // token / connected-app name at the time of the call
+  payload    Json     // redacted, size-capped summary of the tool input
+  result     String   // SUCCESS | REJECTED | PENDING_CONFIRMATION | ERROR
+  message    String?  // short rejection / error reason
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 // OAuth 2.1 authorization server for the MCP endpoint (Claude.ai custom
@@ -503,6 +524,9 @@ model Payment {
   paid         Boolean   @default(false)
   paidAt       DateTime?
   snoozedUntil DateTime?
+  // Set when the user skips this occurrence of a recurring bill: it is neither
+  // paid nor due any more, and no ledger entry is written for it.
+  skippedAt    DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -513,7 +537,7 @@ model NotificationPreference {
   id            String   @id @default(uuid()) @db.Uuid
   userId        String   @db.Uuid @unique
   emailEnabled  Boolean  @default(true)
-  smsEnabled    Boolean  @default(false)
+  smsEnabled    Boolean  @default(false) // unused: there is no SMS sender (kept to avoid a destructive migration)
   pushEnabled   Boolean  @default(false)
   // days before due to notify
   notifyBeforeDays Int   @default(3)
@@ -685,4 +709,19 @@ model CategoryRule {
 
   @@unique([userId, pattern])
   @@index([userId])
+}
+
+/// Ledger of scheduled job runs (cron). One row per job per period ("YYYY-MM"
+/// for monthly jobs, "YYYY-MM-DD" for once-a-day jobs): the unique key is the
+/// claim that keeps a job from running twice for the same period, and lets a
+/// missed run be caught up on the next call. See docs/cron.md.
+model CronJobRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  job        String
+  period     String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  count      Int?
+
+  @@unique([job, period])
 }

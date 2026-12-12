@@ -11,7 +11,6 @@ export interface UserSettings {
   id: string
   userId: string
   emailEnabled: boolean
-  smsEnabled: boolean
   pushEnabled: boolean
   notifyBeforeDays: number
   theme: Theme
@@ -22,7 +21,6 @@ export interface UserSettings {
 
 export interface UpdateSettingsInput {
   emailEnabled?: boolean
-  smsEnabled?: boolean
   pushEnabled?: boolean
   notifyBeforeDays?: number
   theme?: Theme

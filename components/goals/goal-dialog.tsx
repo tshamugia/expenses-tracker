@@ -10,6 +10,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { differenceInCalendarMonths, format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -69,6 +70,7 @@ function GoalForm({
   isSubmitting: boolean
 }) {
   const t = useTranslations('GoalDialog')
+  const dateLocale = useDateFnsLocale()
 
   const [name, setName] = useState(goal?.name ?? '')
   const [target, setTarget] = useState(goal ? String(goal.targetAmount) : '')
@@ -105,8 +107,8 @@ function GoalForm({
     if (!Number.isFinite(c) || c <= 0) return null
     const projected = projectedCompletionDate(amount, c, new Date())
     if (!projected) return null
-    return { kind: 'projected' as const, value: format(projected, 'MMM yyyy') }
-  }, [target, mode, date, contribution, symbol])
+    return { kind: 'projected' as const, value: format(projected, 'MMM yyyy', { locale: dateLocale }) }
+  }, [target, mode, date, contribution, symbol, dateLocale])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()

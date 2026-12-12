@@ -10,6 +10,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { format } from 'date-fns'
+import { useDateFnsLocale } from '@/i18n/date-locale'
 import { Pencil, Plus, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +34,7 @@ interface IncomeClientProps {
 
 export function IncomeClient({ overview }: IncomeClientProps) {
   const t = useTranslations('Income')
+  const dateLocale = useDateFnsLocale()
   const router = useRouter()
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false)
   const [editingSource, setEditingSource] = useState<SerializedIncomeSource | null>(null)
@@ -233,7 +235,7 @@ export function IncomeClient({ overview }: IncomeClientProps) {
                       )}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {format(new Date(transaction.date), 'dd MMM yyyy')}
+                      {format(new Date(transaction.date), 'dd MMM yyyy', { locale: dateLocale })}
                     </p>
                   </div>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">
