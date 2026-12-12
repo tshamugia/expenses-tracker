@@ -7,7 +7,7 @@
 
 import type { DebtScheduleItem } from '@prisma/client'
 import prisma from '@/lib/db/prisma'
-import { rankDebtsForExtra, roundMoney } from '@/lib/services/amortization'
+import { rankDebtsForExtra, remainingPrincipalOf, roundMoney } from '@/lib/services/amortization'
 import { getCurrencyContext } from '@/lib/services/spend-status-service'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
 import type {
@@ -61,9 +61,7 @@ export function computeDebtProgress(
   const unpaid = sorted.filter((s) => !s.paid)
 
   const paidPrincipal = roundMoney(paid.reduce((s, i) => s + i.principalPart, 0))
-  const remainingPrincipal = roundMoney(
-    unpaid.reduce((s, i) => s + i.principalPart, 0)
-  )
+  const remainingPrincipal = remainingPrincipalOf(sorted)
   const originalPrincipal = roundMoney(paidPrincipal + remainingPrincipal)
   const paidInterest = roundMoney(paid.reduce((s, i) => s + i.interestPart, 0))
   const remainingInterest = roundMoney(

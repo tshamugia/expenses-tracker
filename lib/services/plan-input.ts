@@ -11,6 +11,7 @@ import { computeIncomeForecastForUser } from '@/lib/services/income-forecast-ser
 import { getCurrencyContext } from '@/lib/services/spend-status-service'
 import { roundMoney } from '@/lib/services/amortization'
 import { goalRequiredThisMonth } from '@/lib/services/goal-math'
+import { toMonthlyAmount } from '@/lib/services/recurrence-monthly'
 import type { Conclusion, PlanInput } from '@/lib/services/plan-engine'
 import type { PlanConclusion } from '@/types/plan-types'
 import { convertCurrency, type Currency } from '@/lib/utils/currency-conversion'
@@ -77,7 +78,7 @@ export async function gatherPlanInput(
     computeIncomeForecastForUser(userId, monthStart, context),
     prisma.expense.findMany({
       where: { userId, isRecurring: true },
-      select: { id: true, title: true, amount: true, currency: true },
+      select: { id: true, title: true, amount: true, currency: true, recurrenceRule: true },
     }),
     prisma.category.findMany({
       where: { userId },
@@ -90,7 +91,7 @@ export async function gatherPlanInput(
         categoryId: { not: null },
         date: { gte: windowStart, lte: windowEnd },
       },
-      select: { categoryId: true, amount: true, currency: true },
+      select: { categoryId: true, amount: true, currency: true, expenseId: true },
     }),
     prisma.debtScheduleItem.findMany({
       where: {
@@ -109,10 +110,14 @@ export async function gatherPlanInput(
     }),
   ])
 
-  // Average monthly spend per category over the 3-month window
+  // Average monthly spend per category over the 3-month window. Payments of a
+  // recurring Expense (markPaid mirrors them with `expenseId`) are left out —
+  // that bill is already planned as its own MANDATORY line (issue #24).
+  const recurringExpenseIds = new Set(recurringExpenses.map((e) => e.id))
   const spend3mo = new Map<string, number>()
   for (const t of priorSpend) {
     if (!t.categoryId) continue
+    if (t.expenseId && recurringExpenseIds.has(t.expenseId)) continue
     spend3mo.set(
       t.categoryId,
       (spend3mo.get(t.categoryId) ?? 0) + toDefault(Number(t.amount), t.currency)
@@ -123,12 +128,13 @@ export async function gatherPlanInput(
     return roundMoney((spend3mo.get(id) ?? 0) / 3)
   }
 
-  // MANDATORY — recurring expenses (refId = expenseId) + FIXED categories
+  // MANDATORY — recurring expenses (refId = expenseId), normalised to their
+  // monthly cost by cadence (yearly 1,200 → 100/mo), + FIXED categories
   const mandatoryFixed: PlanInput['mandatoryFixed'] = []
   for (const e of recurringExpenses) {
     mandatoryFixed.push({
       label: e.title,
-      amount: toDefault(Number(e.amount), e.currency),
+      amount: toMonthlyAmount(toDefault(Number(e.amount), e.currency), e.recurrenceRule),
       refId: e.id,
     })
   }
@@ -159,11 +165,18 @@ export async function gatherPlanInput(
   let reserve: PlanInput['reserve'] = null
   const planGoals: PlanInput['goals'] = []
   for (const g of goals) {
-    const saved = roundMoney(g.contributions.reduce((s, c) => s + Number(c.amount), 0))
-    const target = Number(g.targetAmount)
+    // Goal amounts (target, contributions, stored pace) live in the goal's own
+    // currency; the plan is in the default currency, so convert all three —
+    // a $3,000 goal must not be planned as 3,000₾.
+    const saved = roundMoney(
+      g.contributions.reduce((s, c) => s + toDefault(Number(c.amount), g.currency), 0)
+    )
+    const target = toDefault(Number(g.targetAmount), g.currency)
     const remaining = Math.max(0, roundMoney(target - saved))
     const storedContribution =
-      g.monthlyContribution === null ? null : Number(g.monthlyContribution)
+      g.monthlyContribution === null
+        ? null
+        : roundMoney(toDefault(Number(g.monthlyContribution), g.currency))
     if (g.isEmergencyFund) {
       // The reserve has no deadline — it saves at its stored pace (Phase 4b).
       reserve = {
