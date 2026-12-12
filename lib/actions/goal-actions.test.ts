@@ -39,6 +39,7 @@ const {
     notificationPreference: { findUnique: vi.fn() },
     transaction: { create: vi.fn() },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
   },
 }))
 

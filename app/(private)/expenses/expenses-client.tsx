@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useTransition } from 'react'
+import { useSingleFlight } from '@/lib/hooks/use-single-flight'
 import { useExpenseStore } from '@/lib/stores/expense-store'
 import { ExpensesPage as ExpensesUI } from '@/components/expenses/expenses-page'
 import type { ExpenseFormData } from '@/components/expenses/expense-form'
@@ -94,6 +95,7 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
   } = useExpenseStore()
 
   const [, startTransition] = useTransition()
+  const runOnce = useSingleFlight()
 
   // Initialize store with server data
   useEffect(() => {
@@ -274,17 +276,20 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
   /**
    * MARK PAID: Update payment status with optimistic update
    */
-  const handleMarkPaidExpense = async (id: string) => {
-    try {
-      // Store original for rollback
-      const original = expenses.find((e) => e.id === id)
-      if (!original) return
+  const handleMarkPaidExpense = (id: string) =>
+    // One request per expense at a time: a double-click would otherwise send a
+    // second request whose "already paid" answer rolls back the first's
+    // optimistic update.
+    runOnce(async () => {
+      try {
+        // Store original for rollback
+        const original = expenses.find((e) => e.id === id)
+        if (!original) return
 
-      // Optimistic update
-      optimisticMarkPaid(id)
+        // Optimistic update
+        optimisticMarkPaid(id)
 
-      // Call Server Action
-      startTransition(async () => {
+        // Call Server Action
         const result = await markExpensePaid(id)
 
         if (result.success) {
@@ -296,12 +301,11 @@ export function ExpensesClient({ initialExpenses, categories, error, userId, def
             description: result.error || 'Unknown error',
           })
         }
-      })
-    } catch (err) {
-      console.error('Error marking expense as paid:', err)
-      toast.error('Failed to mark as paid')
-    }
-  }
+      } catch (err) {
+        console.error('Error marking expense as paid:', err)
+        toast.error('Failed to mark as paid')
+      }
+    }, `mark-paid:${id}`)
 
   return (
     <ExpensesUI

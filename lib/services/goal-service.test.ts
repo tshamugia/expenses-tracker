@@ -18,6 +18,7 @@ const {
     goalContribution: { create: vi.fn(), aggregate: vi.fn() },
     transaction: { create: vi.fn() },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
   },
 }))
 
@@ -101,6 +102,43 @@ describe('contributeToGoalForUser — entrySource', () => {
     expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ type: 'EXPENSE', amount: 200, entrySource: 'CLAUDE' }),
     })
+  })
+})
+
+describe('withdrawFromGoalForUser — concurrency', () => {
+  it('re-checks the balance under a row lock inside the transaction', async () => {
+    const result = await withdrawFromGoalForUser(USER_ID, 'goal-1', { amount: 100, reason: 'car repair' })
+
+    expect(result.ok).toBe(true)
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1)
+    // once for the fast-path check, once inside the transaction
+    expect(mockPrisma.goalContribution.aggregate).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses the second of two concurrent withdrawals instead of overdrawing', async () => {
+    // Both requests saw 500 saved before the transaction; by the time the second
+    // holds the lock, the first's 400 withdrawal has left only 100.
+    mockPrisma.goalContribution.aggregate
+      .mockResolvedValueOnce({ _sum: { amount: 500 } })
+      .mockResolvedValueOnce({ _sum: { amount: 100 } })
+
+    const result = await withdrawFromGoalForUser(USER_ID, 'goal-1', { amount: 400, reason: 'car repair' })
+
+    expect(result).toEqual({ ok: false, error: 'Cannot withdraw more than the saved amount' })
+    expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
+    expect(mockPrisma.goalContribution.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('contributeToGoalForUser — concurrency', () => {
+  it('reads the balance for the achieved check under the row lock', async () => {
+    // 1500 target, 1400 saved once the lock is held → this 200 crosses it
+    mockPrisma.goalContribution.aggregate.mockResolvedValue({ _sum: { amount: 1400 } })
+
+    const result = await contributeToGoalForUser(USER_ID, 'goal-1', { amount: 200 })
+
+    expect(result).toEqual({ ok: true, data: { achieved: true } })
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1)
   })
 })
 

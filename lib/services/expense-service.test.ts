@@ -4,7 +4,7 @@ const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
     expense: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
     paymentCard: { findFirst: vi.fn() },
-    payment: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
+    payment: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
     category: { findFirst: vi.fn() },
     transaction: { create: vi.fn() },
     $transaction: vi.fn(),
@@ -56,7 +56,9 @@ beforeEach(() => {
   mockPrisma.expense.findFirst.mockResolvedValue(EXPENSE)
   mockPrisma.payment.findFirst.mockResolvedValue(PAYMENT)
   mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat-1' })
-  mockPrisma.$transaction.mockResolvedValue([{}, {}])
+  // Run the $transaction callback against the same mock (tx === prisma)
+  mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => cb(mockPrisma))
+  mockPrisma.payment.updateMany.mockResolvedValue({ count: 1 })
   mockPrisma.expense.findUnique.mockResolvedValue({
     ...EXPENSE,
     payments: [{ ...PAYMENT, paid: true }],
@@ -87,8 +89,8 @@ describe('markExpensePaid', () => {
 
     expect(result.success).toBe(true)
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
-    expect(mockPrisma.payment.update).toHaveBeenCalledWith({
-      where: { id: 'pay-1' },
+    expect(mockPrisma.payment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'pay-1', paid: false },
       data: expect.objectContaining({ paid: true }),
     })
     expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
@@ -133,6 +135,17 @@ describe('markExpensePaid', () => {
     expect(result.success).toBe(false)
     expect(result.error).toBe('db down')
     // payment must not be re-marked outside the failed transaction
+    expect(mockPrisma.expense.update).not.toHaveBeenCalled()
+  })
+
+  it('writes no second ledger entry when a concurrent request already paid it (double-click)', async () => {
+    mockPrisma.payment.updateMany.mockResolvedValue({ count: 0 })
+
+    const result = await markExpensePaid(USER_ID, 'exp-1')
+
+    expect(result).toEqual({ success: false, error: 'This payment is already paid' })
+    expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
+    expect(mockPrisma.payment.create).not.toHaveBeenCalled()
     expect(mockPrisma.expense.update).not.toHaveBeenCalled()
   })
 })

@@ -11,6 +11,7 @@ const { mockPrisma, mockContext, mockPaidOff, mockRegeneratePlan } = vi.hoisted(
       createMany: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       count: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -98,6 +99,7 @@ describe('recordDebtPaymentForUser — entrySource', () => {
       debt: makeDebt(),
     })
     mockPrisma.debtScheduleItem.update.mockResolvedValue({})
+    mockPrisma.debtScheduleItem.updateMany.mockResolvedValue({ count: 1 })
     mockPrisma.debtScheduleItem.count.mockResolvedValue(23) // still unpaid rows
   })
 
@@ -117,6 +119,31 @@ describe('recordDebtPaymentForUser — entrySource', () => {
     expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ type: 'EXPENSE', amount: 300, entrySource: 'CLAUDE' }),
     })
+  })
+
+  it('claims the installment with a conditional update inside the transaction', async () => {
+    const result = await recordDebtPaymentForUser(USER_ID, 'item-1')
+
+    expect(result.ok).toBe(true)
+    expect(mockPrisma.debtScheduleItem.updateMany).toHaveBeenCalledWith({
+      where: { id: 'item-1', paid: false },
+      data: expect.objectContaining({ paid: true, paidAmount: 249.62 }),
+    })
+    expect(mockPrisma.debtScheduleItem.update).toHaveBeenCalledWith({
+      where: { id: 'item-1' },
+      data: { transactionId: 'tx-1' },
+    })
+  })
+
+  it('writes no ledger entry when a concurrent request already paid it (double-click)', async () => {
+    // Both requests read the row as unpaid; the second loses the conditional update
+    mockPrisma.debtScheduleItem.updateMany.mockResolvedValue({ count: 0 })
+
+    const result = await recordDebtPaymentForUser(USER_ID, 'item-1')
+
+    expect(result).toEqual({ ok: false, error: 'Installment is already paid' })
+    expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
+    expect(mockPrisma.debtScheduleItem.update).not.toHaveBeenCalled()
   })
 })
 
