@@ -79,17 +79,28 @@ export type ScheduleRow = {
 }
 
 /**
+ * Due date of installment `seq`: the same day of month as the first payment,
+ * `seq - 1` months later. Always counted from the first payment (never from the
+ * previous row), so a short month only clamps that one row — Jan 31 → Feb 28 →
+ * Mar 31, not Mar 28 for the rest of the loan.
+ */
+export function dueDateForSeq(firstPaymentDate: Date, seq: number): Date {
+  return addMonths(firstPaymentDate, seq - 1)
+}
+
+/**
  * Amortize a balance from a starting point at a fixed monthly payment.
  * Stops when the balance is cleared; the last row absorbs the rounding
  * remainder so remainingPrincipal lands on exactly 0. Shared by buildSchedule
- * and the prepayment simulators.
+ * and the prepayment simulators. Due dates come from `schedule.firstPaymentDate`
+ * (the date of seq 1), whatever `startSeq` is.
  */
 function amortize(
   startBalance: number,
   monthlyPayment: number,
   r: number,
   startSeq: number,
-  firstDueDate: Date
+  schedule: { firstPaymentDate: Date }
 ): ScheduleRow[] {
   const rows: ScheduleRow[] = []
   let balance = roundMoney(startBalance)
@@ -122,7 +133,7 @@ function amortize(
     balance = roundMoney(balance - principalPart)
     rows.push({
       seq,
-      dueDate: addMonths(firstDueDate, seq - startSeq),
+      dueDate: dueDateForSeq(schedule.firstPaymentDate, seq),
       payment,
       interestPart,
       principalPart,
@@ -164,7 +175,7 @@ export function buildSchedule(input: {
     balance = roundMoney(balance - principalPart)
     rows.push({
       seq,
-      dueDate: addMonths(firstPaymentDate, seq - 1),
+      dueDate: dueDateForSeq(firstPaymentDate, seq),
       payment: rowPayment,
       interestPart,
       principalPart,
@@ -192,7 +203,7 @@ export function buildScheduleFromPayment(input: {
       'Monthly payment is too low — the debt would never be paid off'
     )
   }
-  return amortize(principal, monthlyPayment, r, 1, firstPaymentDate)
+  return amortize(principal, monthlyPayment, r, 1, { firstPaymentDate })
 }
 
 export type ScheduleSummary = {
@@ -251,15 +262,33 @@ function sumInterest(rows: ScheduleRow[]): number {
 }
 
 /**
+ * The date every due date is counted from. Prefer the debt's stored
+ * firstPaymentDate; without it fall back to the seq-1 row, then to counting
+ * back from the start row (only exact when that row was never clamped).
+ */
+function resolveFirstPaymentDate(
+  current: ScheduleRow[],
+  startRow: ScheduleRow,
+  firstPaymentDate?: Date
+): Date {
+  if (firstPaymentDate) return firstPaymentDate
+  const first = current.find((row) => row.seq === 1)
+  if (first) return first.dueDate
+  return addMonths(startRow.dueDate, -(startRow.seq - 1))
+}
+
+/**
  * Simulate paying `extra` on top of the regular installment every month from
  * `fromSeq` onward (payment up, term shortens — the default behaviour).
  * extra = 0 returns the unchanged tail (monthsSaved 0, interestSaved 0).
+ * Pass the debt's `firstPaymentDate` so the new tail keeps its day of month.
  */
 export function simulateExtraMonthly(
   current: ScheduleRow[],
   fromSeq: number,
   extra: number,
-  rate: number
+  rate: number,
+  firstPaymentDate?: Date
 ): PrepaymentSimResult {
   const r = monthlyRate(rate)
   const startIdx = current.findIndex((row) => row.seq === fromSeq)
@@ -271,7 +300,9 @@ export function simulateExtraMonthly(
   const startBalance = balanceBefore(startRow)
   const newPayment = roundMoney(startRow.payment + extra)
 
-  const newTail = amortize(startBalance, newPayment, r, fromSeq, startRow.dueDate)
+  const newTail = amortize(startBalance, newPayment, r, fromSeq, {
+    firstPaymentDate: resolveFirstPaymentDate(current, startRow, firstPaymentDate),
+  })
   const newSchedule = current.slice(0, startIdx).concat(newTail)
 
   return {
@@ -285,12 +316,14 @@ export function simulateExtraMonthly(
 /**
  * Simulate a one-off lump sum applied at `atSeq` (installment unchanged, term
  * shortens). A lump ≥ the remaining principal closes the debt that same month.
+ * Pass the debt's `firstPaymentDate` so the new tail keeps its day of month.
  */
 export function simulateLumpSum(
   current: ScheduleRow[],
   atSeq: number,
   amount: number,
-  rate: number
+  rate: number,
+  firstPaymentDate?: Date
 ): PrepaymentSimResult {
   const r = monthlyRate(rate)
   const startIdx = current.findIndex((row) => row.seq === atSeq)
@@ -317,7 +350,9 @@ export function simulateLumpSum(
       },
     ]
   } else {
-    newTail = amortize(reduced, startRow.payment, r, atSeq, startRow.dueDate)
+    newTail = amortize(reduced, startRow.payment, r, atSeq, {
+      firstPaymentDate: resolveFirstPaymentDate(current, startRow, firstPaymentDate),
+    })
   }
 
   const newSchedule = current.slice(0, startIdx).concat(newTail)
@@ -328,6 +363,52 @@ export function simulateLumpSum(
     newEndDate: newTail[newTail.length - 1].dueDate,
     newSchedule,
   }
+}
+
+export type PaymentReschedule = {
+  /** The paid row as actually settled (interest unchanged, principal = what the money covered). */
+  paidRow: ScheduleRow
+  /** The regenerated unpaid rows after it (empty when the payment cleared the debt). */
+  tail: ScheduleRow[]
+}
+
+/**
+ * Settle one installment with an amount that differs from what was scheduled.
+ * The row's interest stays as charged; the rest of the money goes to principal
+ * (an underpayment that doesn't cover the interest adds the shortfall to the
+ * balance; an overpayment beyond the balance only clears the balance). The
+ * rows after it are re-amortized from the real balance at the regular monthly
+ * payment, so an underpayment lengthens the term and an overpayment shortens it.
+ * Throws when the monthly payment can no longer amortize the new balance.
+ */
+export function rescheduleAfterPayment(input: {
+  row: ScheduleRow
+  amountPaid: number
+  monthlyPayment: number
+  annualRatePct: number
+  firstPaymentDate: Date
+}): PaymentReschedule {
+  const { row, amountPaid, monthlyPayment, annualRatePct, firstPaymentDate } = input
+  const r = monthlyRate(annualRatePct)
+  const opening = balanceBefore(row)
+  const principalPart = Math.min(roundMoney(amountPaid - row.interestPart), opening)
+  const remainingPrincipal = roundMoney(opening - principalPart)
+
+  const paidRow: ScheduleRow = {
+    seq: row.seq,
+    dueDate: row.dueDate,
+    payment: roundMoney(row.interestPart + principalPart),
+    interestPart: row.interestPart,
+    principalPart,
+    remainingPrincipal,
+  }
+
+  const tail =
+    remainingPrincipal > 0
+      ? amortize(remainingPrincipal, monthlyPayment, r, row.seq + 1, { firstPaymentDate })
+      : []
+
+  return { paidRow, tail }
 }
 
 export type RankableDebt = {

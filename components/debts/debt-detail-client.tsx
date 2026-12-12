@@ -185,6 +185,7 @@ export function DebtDetailClient({ detail }: DebtDetailClientProps) {
         schedule={schedule}
         currentSeq={currentSeq}
         annualRatePct={debt.annualRatePct}
+        firstPaymentDate={debt.firstPaymentDate}
         currency={debt.currency}
         onApply={handleApply}
         isApplying={isPending}
