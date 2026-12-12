@@ -50,8 +50,9 @@ Claude client ──(MCP Streamable HTTP, Authorization: Bearer ext_mcp_…)─�
 | Consent screen + Server Actions | `app/oauth/authorize/page.tsx`, `components/oauth/consent-form.tsx`, `lib/actions/mcp-oauth-actions.ts` |
 | Settings UI (bilingual, namespaces `McpTokens`, `OAuthConsent`) | `components/settings/mcp-tokens-settings.tsx` |
 | Audit log (write tool calls) + activity query | `lib/services/mcp-audit.ts`, `lib/actions/mcp-activity-actions.ts`, `components/settings/claude-activity-settings.tsx` |
+| Confirmation of large writes (rules, PendingAction lifecycle, Settings actions) | `lib/services/mcp-confirmable.ts`, `lib/services/mcp-pending.ts`, `lib/actions/mcp-activity-actions.ts` |
 | Types | `types/mcp-types.ts` |
-| Prisma models | `McpAccessToken`, `McpOAuthClient`, `McpOAuthAuthorizationCode`, `McpOAuthGrant`, `AuditLog` in `prisma/schema.prisma` |
+| Prisma models | `McpAccessToken`, `McpOAuthClient`, `McpOAuthAuthorizationCode`, `McpOAuthGrant`, `AuditLog`, `PendingAction` in `prisma/schema.prisma` |
 
 Packages: `mcp-handler@^2`, `@modelcontextprotocol/server@^2`, `zod@^4`.
 (`mcp-handler` 2.x is built on MCP SDK v2; the 1.x `@modelcontextprotocol/sdk`
@@ -215,7 +216,7 @@ Plan tools accept `planId` or fall back to the plan of `month` (default: current
 | Tool | Scope | Input | Backed by |
 |---|---|---|---|
 | `list_transactions` | read | `type?`, `categoryId?`, `from?`, `to?`, `limit?` | `prisma.transaction`, newest first |
-| `add_transaction` | **write** | `amount`, `currency?`, `categoryId?` or `categoryName?`, `description?`, `date?` | `addExpenseTransaction` (Quick Add; soft-limit status) |
+| `add_transaction` | **write** | `amount`, `currency?`, `categoryId?` or `categoryName?`, `description?`, `date?` | `addExpenseTransaction` (Quick Add; soft-limit status) — above 100 GEL → confirmation (§3c) |
 | `update_transaction` | **write** | `transactionId`, `amount?`, `currency?`, `date?`, `categoryId?`/`categoryName?`, `description?` | `updateTransactionForUser` |
 | `delete_transaction` | **write**, destructive | `transactionId` | `deleteTransactionForUser` |
 
@@ -240,7 +241,7 @@ Plan tools accept `planId` or fall back to the plan of `month` (default: current
 | `update_goal` | **write** | `goalId` + `name?`, `targetAmount?`, `targetDate?`, `monthlyContribution?` | `updateGoalForUser` (emergency fund refused) |
 | `archive_goal` | **write**, destructive | `goalId` | `archiveGoalForUser` (emergency fund refused) |
 | `reorder_goals` | **write** | `orderedGoalIds[]` | `reorderGoalsForUser` (reserve stays #1) |
-| `contribute_to_goal` | **write** | `goalId`, `amount`, `date?` | `contributeToGoalForUser` (ledger EXPENSE mirror, ACHIEVED milestone) |
+| `contribute_to_goal` | **write** | `goalId`, `amount`, `date?` | `contributeToGoalForUser` (ledger EXPENSE mirror, ACHIEVED milestone) — always confirmation (§3c) |
 | `withdraw_from_goal` | **write** | `goalId`, `amount`, `reason`, `date?` | `withdrawFromGoalForUser` (ledger INCOME mirror) |
 | `advance_reserve_stage` | **write** | `goalId` (the emergency fund) | `advanceReserveStageForUser` (1 → 3 months) |
 
@@ -264,7 +265,7 @@ Plan tools accept `planId` or fall back to the plan of `month` (default: current
 | `update_debt` | **write** | `debtId`, `name?`, `firstPaymentDate?` | `updateDebtForUser` (unpaid rows reflowed) |
 | `archive_debt` | **write**, destructive | `debtId` | `archiveDebtForUser` |
 | `record_debt_payment` | **write** | `scheduleItemId` or `debtId` (next unpaid), `amount?`, `paidAt?` | `recordDebtPaymentForUser` (ledger mirror, PAID_OFF milestone) |
-| `apply_prepayment` | **write**, destructive | `debtId`, `type`, `amount` | `applyPrepaymentForUser` (unpaid tail regenerated; lump sum books an expense) |
+| `apply_prepayment` | **write**, destructive | `debtId`, `type`, `amount` | `applyPrepaymentForUser` (unpaid tail regenerated; lump sum books an expense) — always confirmation (§3c) |
 
 ### Payment cards
 
@@ -304,6 +305,52 @@ tool call. The log is shown to the user in **Settings → Claude activity**
 (`components/settings/claude-activity-settings.tsx`, namespace
 `ClaudeActivity`), 20 rows per page, newest first, through the session-scoped
 Server Action `listClaudeActivity(page)` (`lib/actions/mcp-activity-actions.ts`).
+
+---
+
+## 3c. Safety layer — confirmation of large writes (Phase 5)
+
+Large writes are not executed by the tool; they become a **`PendingAction`**
+(migration `20261212180100_add_mcp_pending_action`, additive) that the user
+confirms or rejects in the app. Rules (`lib/services/mcp-confirmable.ts`,
+spec §4 5B):
+
+| Tool | Runs directly | Otherwise |
+|---|---|---|
+| `add_transaction` | expense ≤ **100 GEL** (USD/EUR converted at the NBG rate; unknown rate → confirmation) | PendingAction |
+| `contribute_to_goal` | never | always PendingAction |
+| `apply_prepayment` | never | always PendingAction |
+
+All other write tools behave as before (direct, `write` scope, audited).
+
+Flow:
+
+1. The tool stores its validated input with status `PENDING`, expiry
+   **15 minutes**, the token id and name (`lib/services/mcp-pending.ts`), writes
+   an in-app notification (bell → `/settings#claude-activity`) and an audit row
+   `PENDING_CONFIRMATION`. Claude gets
+   `{ status: "PENDING_CONFIRMATION", pendingActionId, expiresAt, message }` —
+   nothing has been written.
+2. **Settings → Claude activity** lists open proposals (target goal / debt /
+   category resolved by name) with **Confirm** / **Reject**
+   (`confirmPendingClaudeAction` / `rejectPendingClaudeAction`, session user
+   only, id must be a UUID).
+3. Confirm claims the row atomically
+   (`updateMany … status: PENDING, expiresAt > now` → `CONFIRMED`), so it runs
+   **at most once**; the stored input is re-validated against the tool's zod
+   schema and run through the same runner the tool uses (same
+   `lib/services/*-service.ts` call, `entrySource: CLAUDE`). A refusal from the
+   service marks the row `FAILED` with the reason. Reject → `REJECTED`, nothing
+   runs. Past the expiry the row becomes `EXPIRED` and can no longer be
+   confirmed. Each decision is audited with `actor: USER`.
+
+Statuses: `PENDING | CONFIRMED | REJECTED | EXPIRED | FAILED`.
+
+**Write scope stays opt-in:** new personal access tokens default to `read`
+(the create dialog preselects *Read only*; `issueToken` / the column default is
+`["read"]`), and the OAuth consent screen has *Add expenses and transactions*
+switched off unless the user turns it on. Existing tokens and grants keep
+exactly the scopes they have.
 
 ---
 
@@ -392,6 +439,7 @@ curl -s -X POST https://<host>/api/mcp -H "Authorization: Bearer ext_mcp_…" \
 | `lib/actions/mcp-oauth-actions.test.ts` | auth rejection, re-validation of raw params, write withheld, deny → access_denied, connected-apps ownership |
 | `components/oauth/consent-form.test.tsx` | client/host/permissions rendering, loopback warning, approve with/without write, deny, error state |
 | `lib/services/mcp-audit.test.ts`, `lib/actions/mcp-activity-actions.test.ts`, `components/settings/claude-activity-settings.test.tsx` | payload redaction and caps, audit write never throws, activity pagination + user scoping, session-only action, activity list rendering and paging; `mcp-tools.test.ts` also checks every write tool is audited with its outcome and reads are not |
+| `lib/services/mcp-confirmable.test.ts`, `lib/services/mcp-pending.test.ts` | 100 GEL threshold incl. USD/EUR conversion and unknown rates, always-confirm tools, input re-validation, same runner as the tool; proposal creation (15-min expiry, notification), listing + expiry, atomic single confirm, already-decided / expired / foreign refusals, FAILED on refusal, reject never runs; `mcp-tools.test.ts` checks 45 GEL → direct, 500 GEL → PendingAction with no write, goal/prepayment always pending |
 | `lib/utils/safe-redirect.test.ts` | callbackUrl open-redirect guard |
 | `components/settings/mcp-tokens-settings.test.tsx` | list rendering, create flow (secret shown once), validation, revoke confirm/cancel |
 | existing `income-/goal-/debt-/plan-/transaction-actions.test.ts` | cover `income-service`, `goal-service`, `debt-service`, `plan-service` through the actions that delegate to them |
@@ -418,5 +466,6 @@ Security notes:
 - Tokens hashed with a server-side pepper; raw shown once; revocation and expiry honoured.
 - Per-user data isolation is enforced by the token → `userId` mapping and `where: { userId }` on every query (tested).
 - Writes need the explicit `write` scope; default tokens are read-only.
+- Every write is audited (§3b); large writes need the user's in-app confirmation (§3c).
 - Brute-force brake: per-IP failed-auth rate limit (in-process). Add an edge limit for stronger guarantees.
 - Production is HTTPS-only behind Railway's proxy.

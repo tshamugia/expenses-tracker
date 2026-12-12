@@ -3,11 +3,23 @@ import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/messages/en.json'
-import { listClaudeActivity } from '@/lib/actions/mcp-activity-actions'
-import type { ActivityItem, ActivityPage } from '@/types/mcp-types'
+import {
+  confirmPendingClaudeAction,
+  listClaudeActivity,
+  rejectPendingClaudeAction,
+} from '@/lib/actions/mcp-activity-actions'
+import type { ActivityItem, ActivityPage, PendingActionItem } from '@/types/mcp-types'
 import { ClaudeActivitySettings, summarizePayload } from './claude-activity-settings'
 
-vi.mock('@/lib/actions/mcp-activity-actions', () => ({ listClaudeActivity: vi.fn() }))
+vi.mock('@/lib/actions/mcp-activity-actions', () => ({
+  listClaudeActivity: vi.fn(),
+  confirmPendingClaudeAction: vi.fn(),
+  rejectPendingClaudeAction: vi.fn(),
+}))
+
+const refresh = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const item = (over: Partial<ActivityItem> = {}): ActivityItem => ({
   id: 'a1',
@@ -30,10 +42,22 @@ const page = (over: Partial<ActivityPage> = {}): ActivityPage => ({
   ...over,
 })
 
-function renderIt(initial: ActivityPage | null) {
+const proposal = (over: Partial<PendingActionItem> = {}): PendingActionItem => ({
+  id: 'pa-1',
+  action: 'apply_prepayment',
+  payload: { debtId: 'd1', type: 'lump_sum', amount: 2000 },
+  clientName: 'Claude',
+  subject: 'Car loan',
+  currency: 'GEL',
+  expiresAt: new Date('2026-12-12T10:15:00Z'),
+  createdAt: new Date('2026-12-12T10:00:00Z'),
+  ...over,
+})
+
+function renderIt(initial: ActivityPage | null, pending: PendingActionItem[] = []) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <ClaudeActivitySettings initial={initial} />
+      <ClaudeActivitySettings initial={initial} pending={pending} />
     </NextIntlClientProvider>
   )
 }
@@ -95,5 +119,56 @@ describe('ClaudeActivitySettings', () => {
     expect(listClaudeActivity).toHaveBeenCalledWith(2)
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Older/ })).toBeDisabled()
+  })
+})
+
+describe('ClaudeActivitySettings — proposals awaiting confirmation', () => {
+  it('shows no confirmation section when nothing is pending', () => {
+    renderIt(page())
+    expect(screen.queryByTestId('claude-pending')).not.toBeInTheDocument()
+  })
+
+  it('describes each proposal with its target, kind and proposer', () => {
+    renderIt(page(), [
+      proposal(),
+      proposal({ id: 'pa-2', action: 'contribute_to_goal', payload: { goalId: 'g', amount: 50 }, subject: 'Laptop' }),
+    ])
+    expect(screen.getByText(en.ClaudeActivity.pendingTitle)).toBeInTheDocument()
+    expect(screen.getByText(/Prepay .*2,000.* on a debt/)).toBeInTheDocument()
+    expect(screen.getByText('Car loan · one-off payment')).toBeInTheDocument()
+    expect(screen.getByText(/Put .*50.* into a goal/)).toBeInTheDocument()
+    expect(screen.getByText('Laptop')).toBeInTheDocument()
+    expect(screen.getAllByText(/Proposed by Claude/)).toHaveLength(2)
+  })
+
+  it('confirm calls the action for that proposal, removes it and refreshes the log', async () => {
+    const user = userEvent.setup()
+    vi.mocked(confirmPendingClaudeAction).mockResolvedValue({ success: true, data: { action: 'apply_prepayment' } })
+    vi.mocked(listClaudeActivity).mockResolvedValue({
+      success: true,
+      data: page({ items: [item({ id: 'n', action: 'apply_prepayment', actor: 'USER' })] }),
+    })
+    renderIt(page(), [proposal()])
+
+    await user.click(screen.getByRole('button', { name: /^Confirm:/ }))
+
+    await waitFor(() => expect(screen.queryByTestId('claude-pending')).not.toBeInTheDocument())
+    expect(confirmPendingClaudeAction).toHaveBeenCalledWith('pa-1')
+    expect(rejectPendingClaudeAction).not.toHaveBeenCalled()
+    expect(listClaudeActivity).toHaveBeenCalledWith(1)
+    expect(screen.getByText(/By you/)).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it('reject calls the reject action and never the confirm action', async () => {
+    const user = userEvent.setup()
+    vi.mocked(rejectPendingClaudeAction).mockResolvedValue({ success: true, data: undefined })
+    vi.mocked(listClaudeActivity).mockResolvedValue({ success: true, data: page() })
+    renderIt(page(), [proposal()])
+
+    await user.click(screen.getByRole('button', { name: /^Reject:/ }))
+
+    await waitFor(() => expect(rejectPendingClaudeAction).toHaveBeenCalledWith('pa-1'))
+    expect(confirmPendingClaudeAction).not.toHaveBeenCalled()
   })
 })

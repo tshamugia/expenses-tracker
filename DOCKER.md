@@ -112,7 +112,7 @@ docker-compose -f docker-compose.dev.yml down
 
 - **Hot Reload**: Source code mounted as volume for instant updates
 - **Prisma Studio**: Run `docker exec -it extracker-dev npx prisma studio`
-- **Database Migrations**: Run `docker exec -it extracker-dev npm run prisma:push`
+- **Database Migrations**: Run `docker exec -it extracker-dev npm run db:migrate`
 
 ## Environment Variables
 
@@ -121,12 +121,9 @@ docker-compose -f docker-compose.dev.yml down
 Create a `.env.local` file with the following variables:
 
 ```bash
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-DATABASE_URL=postgresql://postgres:password@db.project.supabase.co:5432/postgres?pgbouncer=true&sslmode=require
-DIRECT_URL=postgresql://postgres:password@db.project.supabase.co:5432/postgres?sslmode=require
+# Database (PostgreSQL; on Railway set both to ${{Postgres.DATABASE_URL}})
+DATABASE_URL=postgresql://user:password@host:5432/extracker
+DIRECT_URL=postgresql://user:password@host:5432/extracker
 
 # Auth.js
 AUTH_SECRET=generate-with-openssl-rand-base64-32
@@ -184,7 +181,7 @@ docker exec -it extracker-app sh
 docker exec -it extracker-app npx prisma generate
 
 # Push schema changes (development only)
-docker exec -it extracker-app npx prisma db push
+docker exec -it extracker-app npx prisma migrate deploy
 
 # Open Prisma Studio (development only)
 docker exec -it extracker-dev npx prisma studio
@@ -245,7 +242,7 @@ curl http://localhost:3000/api/health
 
 1. Ensure `DATABASE_URL` is correctly formatted
 2. Check if database is accessible from Docker network
-3. Verify Supabase connection pooling is enabled
+3. Verify the database accepts enough connections (Prisma pool size)
 4. Test connection:
    ```bash
    docker exec -it extracker-app npm run db:test
@@ -322,7 +319,7 @@ If the build fails due to memory constraints:
 ### Scaling
 
 1. **Horizontal scaling**: Run multiple containers behind load balancer
-2. **Database pooling**: Already configured with Supabase Prisma
+2. **Database pooling**: Prisma's built-in connection pool
 3. **Redis caching**: Consider adding Redis for session storage
 4. **Queue workers**: Separate notification processing into queue
 

@@ -13,7 +13,7 @@
 | 3 | [phase-3-goals.md](phase-3-goals.md) | მიზნები + სარეზერვო ფონდი (ჩაშენებული მიზანი) | ✅ დასრულებული (2026-08-24) |
 | 4 | [phase-4-monthly-plan.md](phase-4-monthly-plan.md) | ავტომატური თვიური გეგმა, Safe to spend, დაშბორდი, პროგრესის თრექინგი, თვის დახურვა | ✅ დასრულებული (2026-08-24) |
 | 5 | [phase-5-claude-mcp.md](phase-5-claude-mcp.md) | Claude ასისტენტი (MCP) — ჯერ read, შემდეგ write | 🟨 კოდი დასრულებულია (2026-12-12, #49: tool-ები, ტოკენები/OAuth, AuditLog, PendingAction, აქტივობის ლოგი, `check_affordability`, `get_monthly_history`); რჩება ხელით მიმღები ტესტი რეალურ Claude-თან (§7) |
-| 6 | [phase-6-bank-integration.md](phase-6-bank-integration.md) | ბანკი — A: ამონაწერის იმპორტი → B: Open Banking API | ⬜ დაგეგმილი |
+| 6 | [phase-6-bank-integration.md](phase-6-bank-integration.md) | ბანკი — A: ამონაწერის იმპორტი → B: Open Banking API | 🟨 6A განხორციელებული (CSV/XLSX იმპორტი, განხილვის რიგი, თვითსწავლადი წესები; TBC/BoG პრესეტები გადაუმოწმებელია), 6B დაგეგმილი |
 
 ## ჯვარედინი კონვენციები (ყველა ფაზაზე ვრცელდება)
 

@@ -9,6 +9,10 @@ const { mockAuth, mockSvc } = vi.hoisted(() => ({
     getImportBatchForUser: vi.fn(),
     reviewImportRowForUser: vi.fn(),
     undoImportBatchForUser: vi.fn(),
+    recategorizeImportRowForUser: vi.fn(),
+    getCategoryRulesForUser: vi.fn(),
+    updateCategoryRuleForUser: vi.fn(),
+    deleteCategoryRuleForUser: vi.fn(),
   },
 }))
 
@@ -17,12 +21,16 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/services/import-service', () => mockSvc)
 
 import {
+  deleteCategoryRule,
+  getCategoryRules,
   getImportBatch,
   getImportHistory,
   importStatement,
   previewStatement,
+  recategorizeImportRow,
   reviewImportRow,
   undoImportBatch,
+  updateCategoryRule,
 } from './import-actions'
 
 const ME = 'user-me'
@@ -39,6 +47,7 @@ beforeEach(() => {
   mockAuth.mockResolvedValue({ user: { id: ME } })
   for (const fn of Object.values(mockSvc)) fn.mockResolvedValue({ ok: true, data: {} })
   mockSvc.getImportHistoryForUser.mockResolvedValue([])
+  mockSvc.getCategoryRulesForUser.mockResolvedValue([])
 })
 
 describe('import Server Actions', () => {
@@ -51,6 +60,10 @@ describe('import Server Actions', () => {
       getImportBatch('b1'),
       reviewImportRow('r1', { action: 'ignore' }),
       undoImportBatch('b1'),
+      recategorizeImportRow('r1', { categoryId: 'c1' }),
+      getCategoryRules(),
+      updateCategoryRule('rule-1', { pattern: 'X' }),
+      deleteCategoryRule('rule-1'),
     ])
     for (const r of results) expect(r).toEqual({ success: false, error: 'Unauthorized' })
     for (const fn of Object.values(mockSvc)) expect(fn).not.toHaveBeenCalled()
@@ -92,6 +105,17 @@ describe('import Server Actions', () => {
     })
     expect(mockSvc.getImportBatchForUser).toHaveBeenCalledWith(ME, 'b1')
     expect(mockSvc.undoImportBatchForUser).toHaveBeenCalledWith(ME, 'b1')
+  })
+
+  it('rule actions and re-categorise use the session user', async () => {
+    await recategorizeImportRow('r1', { categoryId: 'c1', learnRule: { pattern: 'WOLT' } })
+    await getCategoryRules()
+    await updateCategoryRule('rule-1', { categoryId: 'c2' })
+    await deleteCategoryRule('rule-1')
+    expect(mockSvc.recategorizeImportRowForUser).toHaveBeenCalledWith(ME, 'r1', { categoryId: 'c1', learnRule: { pattern: 'WOLT' } })
+    expect(mockSvc.getCategoryRulesForUser).toHaveBeenCalledWith(ME)
+    expect(mockSvc.updateCategoryRuleForUser).toHaveBeenCalledWith(ME, 'rule-1', { categoryId: 'c2' })
+    expect(mockSvc.deleteCategoryRuleForUser).toHaveBeenCalledWith(ME, 'rule-1')
   })
 
   it('map service failures onto the action result', async () => {

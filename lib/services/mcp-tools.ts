@@ -18,6 +18,8 @@ import * as data from '@/lib/services/mcp-data'
 import { MCP_MAX_LIST } from '@/lib/services/mcp-data'
 import { OutcomeError, unwrap, type Outcome } from '@/lib/services/outcome'
 import { recordMcpAudit, type AuditResult } from '@/lib/services/mcp-audit'
+import { CONFIRMABLE_TOOLS } from '@/lib/services/mcp-confirmable'
+import { createPendingAction } from '@/lib/services/mcp-pending'
 import type { McpPrincipal } from '@/types/mcp-types'
 
 export const MCP_SERVER_INFO = { name: 'extracker', version: '0.2.0' } as const
@@ -74,12 +76,18 @@ type Handler<Args> = (args: Args, principal: McpPrincipal) => Promise<unknown>
  * Wrap a handler with: principal resolution, optional write-scope gate and
  * error → isError conversion (so a thrown error never becomes a protocol error).
  * Write tools (`write` + `tool` given) are recorded in the audit log with
- * their outcome — success, rejection (missing scope / validation / ownership)
- * or unexpected error.
+ * their outcome — success, rejection (missing scope / validation / ownership),
+ * unexpected error, or PENDING_CONFIRMATION when `needsConfirmation` holds the
+ * write for the user's confirmation in the app (lib/services/mcp-pending.ts).
  */
 export function guard<Args>(
   handler: Handler<Args>,
-  opts: { write?: boolean; tool?: string } = {}
+  opts: {
+    write?: boolean
+    tool?: string
+    /** When it returns true the call becomes a PendingAction instead of a write. */
+    needsConfirmation?: (args: Args) => boolean | Promise<boolean>
+  } = {}
 ): (args: Args, ctx: ToolContext) => Promise<ToolResult> {
   return async (args, ctx) => {
     const principal = principalFromContext(ctx)
@@ -104,6 +112,23 @@ export function guard<Args>(
       return errorResult(message)
     }
     try {
+      if (opts.write && opts.tool && opts.needsConfirmation && (await opts.needsConfirmation(args))) {
+        const pending = await createPendingAction({
+          userId: principal.userId,
+          action: opts.tool,
+          payload: args,
+          tokenId: principal.tokenId,
+          clientName: principal.tokenName ?? null,
+        })
+        await audit('PENDING_CONFIRMATION')
+        return jsonResult({
+          status: 'PENDING_CONFIRMATION',
+          pendingActionId: pending.id,
+          expiresAt: pending.expiresAt.toISOString(),
+          message:
+            'Nothing was written yet. The proposal was sent to the user for confirmation in the app (Settings → Claude activity) and expires in 15 minutes. Tell the user to confirm or reject it there.',
+        })
+      }
       const value = await handler(args, principal)
       await audit('SUCCESS')
       return jsonResult(value)
@@ -141,10 +166,20 @@ export function registerExtrackerTools(server: McpServer): void {
    */
   const reg = <S extends z.ZodObject<z.ZodRawShape>>(
     name: string,
-    config: { title: string; description: string; inputSchema: S; readOnly: boolean },
+    config: {
+      title: string
+      description: string
+      inputSchema: S
+      readOnly: boolean
+      needsConfirmation?: (args: z.infer<S>) => boolean | Promise<boolean>
+    },
     handler: Handler<z.infer<S>>
   ) => {
-    const cb = guard(handler, { write: !config.readOnly, tool: name })
+    const cb = guard(handler, {
+      write: !config.readOnly,
+      tool: name,
+      needsConfirmation: config.needsConfirmation,
+    })
     server.registerTool(
       name,
       {
@@ -425,18 +460,12 @@ export function registerExtrackerTools(server: McpServer): void {
     {
       title: 'Quick-add expense',
       description:
-        'Record a variable expense in the ledger (same as the app\'s Quick Add). Give categoryId or categoryName. Returns the category\'s soft-limit status. For income use record_income. Requires the write scope.',
-      inputSchema: z.object({
-        amount: MONEY,
-        currency: CURRENCY.optional().describe('Default GEL'),
-        categoryId: UUID.optional(),
-        categoryName: z.string().trim().min(1).max(60).optional(),
-        description: DESCRIPTION.optional(),
-        date: ISO_DATE.optional().describe('Default: now'),
-      }),
+        'Record a variable expense in the ledger (same as the app\'s Quick Add). Give categoryId or categoryName. Expenses up to 100 GEL (USD/EUR converted at the NBG rate) are written at once and return the category\'s soft-limit status; larger ones are sent to the user for confirmation in the app and return status PENDING_CONFIRMATION — nothing is written until the user confirms. For income use record_income. Requires the write scope.',
+      inputSchema: CONFIRMABLE_TOOLS.add_transaction.schema,
       readOnly: false,
+      needsConfirmation: CONFIRMABLE_TOOLS.add_transaction.needsConfirmation,
     },
-    async (input, p) => out(data.mcpAddTransaction(p.userId, { ...input, date: toDate(input.date) }))
+    async (input, p) => CONFIRMABLE_TOOLS.add_transaction.run(input, p.userId)
   )
 
   reg(
@@ -653,12 +682,12 @@ export function registerExtrackerTools(server: McpServer): void {
     'contribute_to_goal',
     {
       title: 'Contribute to goal',
-      description: 'Put money into a goal or the emergency fund (mirrored into the ledger as an expense). Reaching the target marks the goal ACHIEVED. Requires the write scope.',
-      inputSchema: z.object({ goalId: UUID, amount: MONEY, date: ISO_DATE.optional() }),
+      description: 'Propose putting money into a goal or the emergency fund (mirrored into the ledger as an expense; reaching the target marks the goal ACHIEVED). Always sent to the user for confirmation in the app: returns status PENDING_CONFIRMATION and nothing is written until the user confirms (expires in 15 minutes). Requires the write scope.',
+      inputSchema: CONFIRMABLE_TOOLS.contribute_to_goal.schema,
       readOnly: false,
+      needsConfirmation: CONFIRMABLE_TOOLS.contribute_to_goal.needsConfirmation,
     },
-    async ({ goalId, amount, date }, p) =>
-      out(data.mcpContributeToGoal(p.userId, goalId, { amount, date: toDate(date) }))
+    async (input, p) => CONFIRMABLE_TOOLS.contribute_to_goal.run(input, p.userId)
   )
 
   reg(
@@ -869,15 +898,12 @@ export function registerExtrackerTools(server: McpServer): void {
     {
       title: 'Apply prepayment',
       description:
-        'Apply a prepayment: regenerate the unpaid schedule tail (extra_monthly raises the installment; lump_sum also books an expense in the ledger). Paid history is untouched. Requires the write scope.',
-      inputSchema: z.object({
-        debtId: UUID,
-        type: z.enum(['extra_monthly', 'lump_sum']),
-        amount: MONEY,
-      }),
+        'Propose a prepayment: regenerate the unpaid schedule tail (extra_monthly raises the installment; lump_sum also books an expense in the ledger). Paid history is untouched. Always sent to the user for confirmation in the app: returns status PENDING_CONFIRMATION and nothing changes until the user confirms (expires in 15 minutes). Use simulate_prepayment to preview the effect. Requires the write scope.',
+      inputSchema: CONFIRMABLE_TOOLS.apply_prepayment.schema,
       readOnly: false,
+      needsConfirmation: CONFIRMABLE_TOOLS.apply_prepayment.needsConfirmation,
     },
-    async ({ debtId, type, amount }, p) => out(data.mcpApplyPrepayment(p.userId, debtId, { type, amount }))
+    async (input, p) => CONFIRMABLE_TOOLS.apply_prepayment.run(input, p.userId)
   )
 
   // =========================================================================

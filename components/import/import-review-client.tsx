@@ -11,9 +11,9 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { reviewImportRow } from '@/lib/actions/import-actions'
-import type { ImportBatchDetail, ReviewRowInput } from '@/types/import-types'
-import { formatDay, formatSignedAmount } from './format'
+import { recategorizeImportRow, reviewImportRow } from '@/lib/actions/import-actions'
+import type { ImportBatchDetail, RecategorizeRowInput, ReviewRowInput } from '@/types/import-types'
+import { ProcessedRow } from './processed-row'
 import { ReviewRow } from './review-row'
 import { UndoImportButton } from './undo-import-button'
 
@@ -39,6 +39,21 @@ export function ImportReviewClient({ batch }: { batch: ImportBatchDetail }) {
     })
   }
 
+  const handleRecategorize = (rowId: string, input: RecategorizeRowInput) => {
+    startTransition(async () => {
+      const result = await recategorizeImportRow(rowId, input)
+      if (result.success) {
+        toast.success(t('review.categoryChanged'))
+      } else {
+        toast.error(t('review.failed'), { description: result.error })
+      }
+      router.refresh()
+    })
+  }
+
+  const newRows = batch.totalRows - batch.duplicateRows
+  const autoRate = newRows > 0 ? Math.round((batch.autoRows / newRows) * 100) : 0
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -63,6 +78,11 @@ export function ImportReviewClient({ batch }: { batch: ImportBatchDetail }) {
               skipped: batch.skippedRows,
             })}
           </p>
+          {batch.autoRows > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {t('summaryAuto', { auto: batch.autoRows, rate: autoRate })}
+            </p>
+          )}
         </div>
         <UndoImportButton batchId={batch.id} size="default" />
       </div>
@@ -99,16 +119,13 @@ export function ImportReviewClient({ batch }: { batch: ImportBatchDetail }) {
           <CardContent>
             <ul className="divide-y text-sm">
               {processed.map((row) => (
-                <li key={row.id} className="flex items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate">{row.description}</p>
-                    <p className="text-xs text-muted-foreground">{formatDay(row.date)}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span>{formatSignedAmount(row.amount, row.currency)}</span>
-                    <Badge variant="outline">{t(`rowStatus.${row.status}`)}</Badge>
-                  </div>
-                </li>
+                <ProcessedRow
+                  key={row.id}
+                  row={row}
+                  categories={batch.categories}
+                  disabled={isPending}
+                  onRecategorize={handleRecategorize}
+                />
               ))}
             </ul>
           </CardContent>

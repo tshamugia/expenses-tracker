@@ -9,19 +9,25 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import {
+  deleteCategoryRuleForUser,
+  getCategoryRulesForUser,
   getImportBatchForUser,
   getImportHistoryForUser,
   importStatementForUser,
   previewStatementForUser,
+  recategorizeImportRowForUser,
   reviewImportRowForUser,
   undoImportBatchForUser,
+  updateCategoryRuleForUser,
 } from '@/lib/services/import-service'
 import { toActionResult, type ActionResultShape } from '@/lib/services/outcome'
 import type {
+  CategoryRuleItem,
   ColumnMapping,
   ImportBatchDetail,
   ImportBatchListItem,
   ImportSummary,
+  RecategorizeRowInput,
   ReviewRowInput,
   StatementPreview,
   UndoImportResult,
@@ -159,5 +165,58 @@ export async function undoImportBatch(
     return toActionResult(outcome)
   } catch (error) {
     return fail(error, 'Failed to undo the import')
+  }
+}
+
+/** Change the category of an imported expense; optionally learn the correction. */
+export async function recategorizeImportRow(
+  rowId: string,
+  input: RecategorizeRowInput
+): Promise<ActionResultShape<void>> {
+  try {
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
+    const outcome = await recategorizeImportRowForUser(userId, rowId, input)
+    if (outcome.ok) revalidateImport()
+    return toActionResult(outcome)
+  } catch (error) {
+    return fail(error, 'Failed to change the category')
+  }
+}
+
+export async function getCategoryRules(): Promise<ActionResultShape<CategoryRuleItem[]>> {
+  try {
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
+    return { success: true, data: await getCategoryRulesForUser(userId) }
+  } catch (error) {
+    return fail(error, 'Failed to load the rules')
+  }
+}
+
+export async function updateCategoryRule(
+  id: string,
+  input: { pattern?: string; categoryId?: string }
+): Promise<ActionResultShape<void>> {
+  try {
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
+    const outcome = await updateCategoryRuleForUser(userId, id, input)
+    if (outcome.ok) revalidatePath('/import/rules')
+    return toActionResult(outcome)
+  } catch (error) {
+    return fail(error, 'Failed to save the rule')
+  }
+}
+
+export async function deleteCategoryRule(id: string): Promise<ActionResultShape<void>> {
+  try {
+    const userId = await sessionUserId()
+    if (!userId) return UNAUTHORIZED
+    const outcome = await deleteCategoryRuleForUser(userId, id)
+    if (outcome.ok) revalidatePath('/import/rules')
+    return toActionResult(outcome)
+  } catch (error) {
+    return fail(error, 'Failed to delete the rule')
   }
 }

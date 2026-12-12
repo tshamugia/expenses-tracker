@@ -17,6 +17,8 @@ export interface StatementPreview {
   /** The bank preset that recognised the file, or null for a custom mapping. */
   detectedBank: string | null
   suggestedMapping: ColumnMapping
+  /** Every bank preset with the mapping it resolves to for this file (null: headers don't fit). */
+  presets: { id: string; verified: boolean; mapping: ColumnMapping | null }[]
   defaultCurrency: string
 }
 
@@ -64,6 +66,8 @@ export interface ImportRowItem {
   status: ImportRowStatus
   categoryId: string | null
   transactionId: string | null
+  /** Pattern of the rule that auto-categorised the row. */
+  matchedRulePattern: string | null
   possibleDuplicate: PossibleDuplicate | null
 }
 
@@ -83,6 +87,8 @@ export type ReviewRowInput =
       incomeSourceId?: string | null
       description?: string
       date?: Date
+      /** Expense only: remember "descriptions containing this go to this category". */
+      learnRule?: { pattern: string } | null
     }
   | { action: 'ignore' }
   | { action: 'link'; transactionId: string }
@@ -90,4 +96,19 @@ export type ReviewRowInput =
 export interface UndoImportResult {
   deletedTransactions: number
   unlinkedTransactions: number
+}
+
+export interface RecategorizeRowInput {
+  categoryId: string
+  learnRule?: { pattern: string } | null
+}
+
+export interface CategoryRuleItem {
+  id: string
+  pattern: string
+  categoryId: string
+  categoryName: string
+  categoryColor: string
+  hitCount: number
+  updatedAt: Date
 }

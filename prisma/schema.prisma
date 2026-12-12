@@ -44,7 +44,9 @@ model User {
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
   incomeAccrualSkips IncomeAccrualSkip[]
   auditLogs      AuditLog[]
+  pendingActions PendingAction[]
   importBatches  ImportBatch[]
+  categoryRules  CategoryRule[]
 }
 
 // Legacy table from an earlier auth implementation; still present on the live
@@ -105,6 +107,27 @@ model AuditLog {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// Phase 5 safety layer: a large MCP write (Claude) held for the user's
+// confirmation in the app. Confirming runs the stored, re-validated tool input
+// once; proposals expire 15 minutes after creation.
+model PendingAction {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  action     String    // write tool name, e.g. "apply_prepayment"
+  payload    Json      // the validated tool input (re-validated before it runs)
+  status     String    @default("PENDING") // PENDING | CONFIRMED | REJECTED | EXPIRED | FAILED
+  tokenId    String?   @db.Uuid // McpAccessToken that proposed it (id only)
+  clientName String?   // token / connected-app name at proposal time
+  message    String?   // failure reason when a confirmed action could not run
+  expiresAt  DateTime  // createdAt + 15 minutes
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
 }
 
 // OAuth 2.1 authorization server for the MCP endpoint (Claude.ai custom
@@ -580,6 +603,7 @@ model Category {
 
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions  Transaction[]
+  categoryRules CategoryRule[]
 
   @@unique([userId, categoryName]) // Prevent duplicate category names per user
   @@index([userId]) // Optimize queries by userId
@@ -682,11 +706,31 @@ model ImportRow {
   categoryId          String?         @db.Uuid
   transactionId       String?         @db.Uuid // the Transaction created from (or linked to) this row
   possibleDuplicateId String?         @db.Uuid // a manual Transaction that looks like the same payment
+  matchedRuleId       String?         @db.Uuid // the CategoryRule that auto-categorised this row
 
   batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
 
   @@index([batchId, status])
   @@index([externalId])
+}
+
+// Self-learning categorisation (Phase 6A §4.2): a case-insensitive substring
+// of the bank description → category. Learnt when the user confirms or
+// re-categorises an imported expense; applied to later imports.
+model CategoryRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  pattern    String // upper-case substring, e.g. "GOODWILL"
+  categoryId String   @db.Uuid
+  hitCount   Int      @default(0) // rows it categorised — higher wins when two rules match
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pattern])
+  @@index([userId])
 }
 
 /// Ledger of scheduled job runs (cron). One row per job per period ("YYYY-MM"
