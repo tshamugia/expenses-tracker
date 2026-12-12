@@ -25,7 +25,9 @@
     "userMenu": "User menu",
     "profile": "Profile",
     "settings": "Settings",
-    "signOut": "Sign Out"
+    "signOut": "Sign Out",
+    "toggleTheme": "Toggle theme",
+    "install": "Install"
   },
   "NotificationBell": {
     "label": "Notifications",
@@ -336,7 +338,8 @@
     "confirmPasswordPlaceholder": "Confirm your password",
     "submit": "Set Password",
     "skip": "Skip for now",
-    "info": "Setting a password allows you to sign in with your email and password, in addition to Google authentication."
+    "info": "Setting a password allows you to sign in with your email and password, in addition to Google authentication.",
+    "whyTitle": "Why set a password?"
   },
   "CodeEmail": {
     "greeting": "Hi {name},",

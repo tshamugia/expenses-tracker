@@ -211,7 +211,7 @@ export function SetPasswordForm() {
 
           {/* Info Message */}
           <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">
-            <p className="font-medium mb-1">Why set a password?</p>
+            <p className="font-medium mb-1">{t('whyTitle')}</p>
             <p className="text-blue-700">
               {t('info')}
             </p>
