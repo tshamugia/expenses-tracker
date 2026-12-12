@@ -12,7 +12,9 @@ const { mockPrisma, getDefaultCurrency } = vi.hoisted(() => {
       update: vi.fn(),
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
+      createMany: vi.fn(),
     },
+    categoryRule: { findMany: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     importBatch: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
     importRow: {
       findMany: vi.fn(),
@@ -37,11 +39,16 @@ vi.mock('@/lib/db/prisma', () => ({ default: mockPrisma }))
 vi.mock('@/lib/services/spend-status-service', () => ({ getDefaultCurrency }))
 
 import {
+  deleteCategoryRuleForUser,
+  getCategoryRulesForUser,
+  getImportBatchForUser,
   getImportHistoryForUser,
   importStatementForUser,
   previewStatementForUser,
+  recategorizeImportRowForUser,
   reviewImportRowForUser,
   undoImportBatchForUser,
+  updateCategoryRuleForUser,
 } from './import-service'
 
 const USER = 'user-1'
@@ -61,6 +68,7 @@ beforeEach(() => {
   mockPrisma.importRow.count.mockResolvedValue(0)
   mockPrisma.goalContribution.count.mockResolvedValue(0)
   mockPrisma.debtScheduleItem.count.mockResolvedValue(0)
+  mockPrisma.categoryRule.findMany.mockResolvedValue([])
 })
 
 describe('previewStatementForUser', () => {
@@ -449,5 +457,239 @@ describe('undoImportBatchForUser', () => {
     expect(mockPrisma.goalContribution.count).toHaveBeenCalledWith({ where: { transactionId: { in: ['tx-a'] } } })
     expect(mockPrisma.transaction.deleteMany).not.toHaveBeenCalled()
     expect(mockPrisma.importBatch.delete).not.toHaveBeenCalled()
+  })
+})
+
+describe('categorisation rules on import', () => {
+  const input = { fileName: 'nov.csv', bytes: FILE, mapping: MAPPING }
+  const goodwill = { id: 'rule-1', userId: USER, pattern: 'GOODWILL', categoryId: 'cat-food', hitCount: 3, createdAt: day('2026-10-01') }
+
+  it('files a matching expense at once: Transaction + AUTO_CATEGORIZED row + hit counted, atomically', async () => {
+    mockPrisma.categoryRule.findMany.mockResolvedValue([goodwill])
+
+    const r = await importStatementForUser(USER, input)
+
+    expect(r).toMatchObject({ ok: true, data: { autoRows: 1, reviewRows: 3, duplicateRows: 0 } })
+    expect(mockPrisma.categoryRule.findMany).toHaveBeenCalledWith({ where: { userId: USER } })
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
+    const [created] = mockPrisma.transaction.createMany.mock.calls[0][0].data
+    expect(created).toEqual({
+      id: expect.any(String),
+      userId: USER,
+      type: 'EXPENSE',
+      amount: 45.2,
+      currency: 'GEL',
+      date: day('2026-11-03'),
+      categoryId: 'cat-food',
+      description: 'SHOP GOODWILL TBILISI',
+      entrySource: 'IMPORT',
+      externalId: 'import:CSV:TX1001',
+    })
+    const rows = mockPrisma.importRow.createMany.mock.calls[0][0].data
+    expect(rows[0]).toMatchObject({
+      status: 'AUTO_CATEGORIZED',
+      categoryId: 'cat-food',
+      matchedRuleId: 'rule-1',
+      transactionId: created.id,
+    })
+    expect(rows.slice(1).map((row: { status: string }) => row.status)).toEqual(['NEEDS_REVIEW', 'NEEDS_REVIEW', 'NEEDS_REVIEW'])
+    expect(mockPrisma.categoryRule.update).toHaveBeenCalledWith({ where: { id: 'rule-1' }, data: { hitCount: { increment: 1 } } })
+    expect(mockPrisma.importBatch.create.mock.calls[0][0].data).toMatchObject({ autoRows: 1, reviewRows: 3 })
+  })
+
+  it('never auto-files income or a line that may repeat a manual entry', async () => {
+    mockPrisma.categoryRule.findMany.mockResolvedValue([
+      { ...goodwill, id: 'r-coffee', pattern: 'COFFEE' },
+      { ...goodwill, id: 'r-salary', pattern: 'SALARY' },
+    ])
+    mockPrisma.transaction.findMany.mockImplementation(async (args: { select: { externalId?: boolean } }) =>
+      args.select.externalId
+        ? []
+        : [{ id: 'manual-1', type: 'EXPENSE', amount: decimal(8.5), currency: 'GEL', date: day('2026-11-03') }]
+    )
+    const r = await importStatementForUser(USER, input)
+    expect(r).toMatchObject({ ok: true, data: { autoRows: 0, reviewRows: 4 } })
+    expect(mockPrisma.transaction.createMany).not.toHaveBeenCalled()
+  })
+
+  it('completes the batch when every new line was filed by a rule', async () => {
+    mockPrisma.categoryRule.findMany.mockResolvedValue([{ ...goodwill, pattern: 'GOODWILL' }])
+    mockPrisma.importRow.findMany.mockResolvedValue([
+      { externalId: 'import:CSV:TX1002' },
+      { externalId: 'import:CSV:TX1003' },
+      { externalId: 'import:CSV:TX1004' },
+    ])
+    await importStatementForUser(USER, input)
+    expect(mockPrisma.importBatch.create.mock.calls[0][0].data).toMatchObject({ status: 'COMPLETED', autoRows: 1, reviewRows: 0, duplicateRows: 3 })
+  })
+
+  it('learns end to end: confirming with a rule makes the next import of that merchant automatic', async () => {
+    mockPrisma.importRow.findFirst.mockResolvedValue({
+      id: 'row-1', batchId: 'batch-0', externalId: 'import:CSV:OLD', date: day('2026-10-03'),
+      amount: decimal(-30), currency: 'GEL', description: 'SHOP GOODWILL TBILISI', status: 'NEEDS_REVIEW',
+    })
+    mockPrisma.importRow.updateMany.mockResolvedValue({ count: 1 })
+    mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat-food' })
+    mockPrisma.transaction.create.mockResolvedValue({ id: 'tx-old' })
+
+    await reviewImportRowForUser(USER, 'row-1', { action: 'confirm', categoryId: 'cat-food', learnRule: { pattern: ' goodwill ' } })
+    expect(mockPrisma.categoryRule.upsert).toHaveBeenCalledWith({
+      where: { userId_pattern: { userId: USER, pattern: 'GOODWILL' } },
+      create: { userId: USER, pattern: 'GOODWILL', categoryId: 'cat-food' },
+      update: { categoryId: 'cat-food' },
+    })
+
+    // The stored rule is what the next import reads
+    const learnt = mockPrisma.categoryRule.upsert.mock.calls[0][0].create
+    mockPrisma.categoryRule.findMany.mockResolvedValue([{ id: 'rule-new', hitCount: 0, ...learnt }])
+    const r = await importStatementForUser(USER, input)
+    expect(r).toMatchObject({ ok: true, data: { autoRows: 1 } })
+    expect(mockPrisma.importRow.createMany.mock.calls[0][0].data[0]).toMatchObject({
+      description: 'SHOP GOODWILL TBILISI',
+      status: 'AUTO_CATEGORIZED',
+      matchedRuleId: 'rule-new',
+    })
+  })
+
+  it('does not learn from income, and refuses a pattern that is too short', async () => {
+    mockPrisma.importRow.findFirst.mockResolvedValue({
+      id: 'row-1', batchId: 'b', externalId: 'x', date: day('2026-10-03'), amount: decimal(-30),
+      currency: 'GEL', description: 'SHOP', status: 'NEEDS_REVIEW',
+    })
+    mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat-food' })
+    expect(
+      await reviewImportRowForUser(USER, 'row-1', { action: 'confirm', categoryId: 'cat-food', learnRule: { pattern: 'ab' } })
+    ).toEqual({ ok: false, error: 'The rule needs at least 3 characters' })
+    expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
+
+    mockPrisma.importRow.findFirst.mockResolvedValue({
+      id: 'row-2', batchId: 'b', externalId: 'y', date: day('2026-10-03'), amount: decimal(300),
+      currency: 'GEL', description: 'SALARY', status: 'NEEDS_REVIEW',
+    })
+    mockPrisma.importRow.updateMany.mockResolvedValue({ count: 1 })
+    mockPrisma.transaction.create.mockResolvedValue({ id: 'tx' })
+    await reviewImportRowForUser(USER, 'row-2', { action: 'confirm', learnRule: { pattern: 'SALARY' } })
+    expect(mockPrisma.categoryRule.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('recategorizeImportRowForUser', () => {
+  const autoRow = {
+    id: 'row-1', batchId: 'batch-1', status: 'AUTO_CATEGORIZED', transactionId: 'tx-1',
+    amount: decimal(-45.2), description: 'SHOP GOODWILL TBILISI', matchedRuleId: 'rule-1',
+  }
+
+  beforeEach(() => {
+    mockPrisma.importRow.findFirst.mockResolvedValue(autoRow)
+    mockPrisma.transaction.findFirst.mockResolvedValue({ id: 'tx-1', type: 'EXPENSE', entrySource: 'IMPORT' })
+    mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat-home' })
+  })
+
+  it('moves the ledger entry and the row to the new category and re-points the rule', async () => {
+    const r = await recategorizeImportRowForUser(USER, 'row-1', { categoryId: 'cat-home', learnRule: { pattern: 'GOODWILL' } })
+
+    expect(r).toEqual({ ok: true, data: undefined })
+    expect(mockPrisma.importRow.findFirst).toHaveBeenCalledWith({ where: { id: 'row-1', batch: { userId: USER } } })
+    expect(mockPrisma.transaction.findFirst).toHaveBeenCalledWith({ where: { id: 'tx-1', userId: USER } })
+    expect(mockPrisma.category.findFirst).toHaveBeenCalledWith({ where: { id: 'cat-home', userId: USER } })
+    expect(mockPrisma.transaction.update).toHaveBeenCalledWith({ where: { id: 'tx-1' }, data: { categoryId: 'cat-home' } })
+    expect(mockPrisma.importRow.update).toHaveBeenCalledWith({ where: { id: 'row-1' }, data: { categoryId: 'cat-home' } })
+    expect(mockPrisma.categoryRule.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId_pattern: { userId: USER, pattern: 'GOODWILL' } }, update: { categoryId: 'cat-home' } })
+    )
+  })
+
+  it('can change the category without learning', async () => {
+    await recategorizeImportRowForUser(USER, 'row-1', { categoryId: 'cat-home', learnRule: null })
+    expect(mockPrisma.transaction.update).toHaveBeenCalled()
+    expect(mockPrisma.categoryRule.upsert).not.toHaveBeenCalled()
+  })
+
+  it('refuses rows still in review, linked manual entries and foreign categories', async () => {
+    mockPrisma.importRow.findFirst.mockResolvedValue({ ...autoRow, status: 'NEEDS_REVIEW', transactionId: null })
+    expect((await recategorizeImportRowForUser(USER, 'row-1', { categoryId: 'cat-home' })).ok).toBe(false)
+
+    mockPrisma.importRow.findFirst.mockResolvedValue({ ...autoRow, status: 'CONFIRMED' })
+    mockPrisma.transaction.findFirst.mockResolvedValue({ id: 'tx-1', type: 'EXPENSE', entrySource: 'MANUAL' })
+    expect((await recategorizeImportRowForUser(USER, 'row-1', { categoryId: 'cat-home' })).ok).toBe(false)
+
+    mockPrisma.transaction.findFirst.mockResolvedValue({ id: 'tx-1', type: 'EXPENSE', entrySource: 'IMPORT' })
+    mockPrisma.category.findFirst.mockResolvedValue(null)
+    expect(await recategorizeImportRowForUser(USER, 'row-1', { categoryId: 'foreign' })).toEqual({
+      ok: false,
+      error: 'Category not found or access denied',
+    })
+    expect(mockPrisma.transaction.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('rule management', () => {
+  it('lists the user’s rules with their category', async () => {
+    mockPrisma.categoryRule.findMany.mockResolvedValue([
+      { id: 'r1', pattern: 'GOODWILL', categoryId: 'c1', hitCount: 4, updatedAt: day('2026-11-01'), category: { categoryName: 'Food', color: '#000' } },
+    ])
+    expect(await getCategoryRulesForUser(USER)).toEqual([
+      { id: 'r1', pattern: 'GOODWILL', categoryId: 'c1', categoryName: 'Food', categoryColor: '#000', hitCount: 4, updatedAt: day('2026-11-01') },
+    ])
+    expect(mockPrisma.categoryRule.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: USER } }))
+  })
+
+  it('updates only an owned rule, normalising the pattern and checking the category', async () => {
+    mockPrisma.categoryRule.findFirst.mockResolvedValue(null)
+    expect((await updateCategoryRuleForUser(USER, 'r1', { pattern: 'abc' })).ok).toBe(false)
+    expect(mockPrisma.categoryRule.findFirst).toHaveBeenCalledWith({ where: { id: 'r1', userId: USER } })
+
+    mockPrisma.categoryRule.findFirst.mockResolvedValue({ id: 'r1' })
+    mockPrisma.category.findFirst.mockResolvedValue({ id: 'c2' })
+    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: ' wolt ', categoryId: 'c2' })).toEqual({ ok: true, data: undefined })
+    expect(mockPrisma.categoryRule.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: { pattern: 'WOLT', categoryId: 'c2' } })
+
+    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: 'x' })).toEqual({ ok: false, error: 'The rule needs at least 3 characters' })
+    mockPrisma.categoryRule.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' })
+    )
+    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: 'SPAR' })).toEqual({ ok: false, error: 'A rule with this pattern already exists' })
+  })
+
+  it('deletes only an owned rule', async () => {
+    mockPrisma.categoryRule.deleteMany.mockResolvedValue({ count: 0 })
+    expect((await deleteCategoryRuleForUser(USER, 'r1')).ok).toBe(false)
+    expect(mockPrisma.categoryRule.deleteMany).toHaveBeenCalledWith({ where: { id: 'r1', userId: USER } })
+    mockPrisma.categoryRule.deleteMany.mockResolvedValue({ count: 1 })
+    expect((await deleteCategoryRuleForUser(USER, 'r1')).ok).toBe(true)
+  })
+})
+
+describe('getImportBatchForUser', () => {
+  it('loads only the user’s batch, with the rule and manual entry behind each row', async () => {
+    mockPrisma.importBatch.findFirst.mockResolvedValue({
+      id: 'b1', bank: 'CSV', fileName: 'a.csv', status: 'REVIEW_NEEDED', createdAt: day('2026-12-01'),
+      totalRows: 2, autoRows: 1, duplicateRows: 0, skippedRows: 0,
+      rows: [
+        { id: 'r1', date: day('2026-11-03'), amount: decimal(-45.2), currency: 'GEL', description: 'GOODWILL', status: 'AUTO_CATEGORIZED', categoryId: 'c1', transactionId: 't1', possibleDuplicateId: null, matchedRuleId: 'rule-1' },
+        { id: 'r2', date: day('2026-11-04'), amount: decimal(-8.5), currency: 'GEL', description: 'COFFEE', status: 'NEEDS_REVIEW', categoryId: null, transactionId: null, possibleDuplicateId: 'm1', matchedRuleId: null },
+      ],
+    })
+    mockPrisma.transaction.findMany.mockResolvedValue([
+      { id: 'm1', date: day('2026-11-04'), amount: decimal(8.5), currency: 'GEL', description: 'Coffee', category: { categoryName: 'Food' } },
+    ])
+    mockPrisma.category.findMany.mockResolvedValue([])
+    mockPrisma.incomeSource.findMany.mockResolvedValue([])
+    mockPrisma.categoryRule.findMany.mockResolvedValue([{ id: 'rule-1', pattern: 'GOODWILL' }])
+
+    const r = await getImportBatchForUser(USER, 'b1')
+
+    expect(mockPrisma.importBatch.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'b1', userId: USER } }))
+    expect(mockPrisma.categoryRule.findMany).toHaveBeenCalledWith({ where: { id: { in: ['rule-1'] }, userId: USER }, select: { id: true, pattern: true } })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.data).toMatchObject({ pendingRows: 1, importedRows: 1 })
+    expect(r.data.rows[0]).toMatchObject({ amount: -45.2, matchedRulePattern: 'GOODWILL', possibleDuplicate: null })
+    expect(r.data.rows[1]).toMatchObject({ matchedRulePattern: null, possibleDuplicate: { id: 'm1', amount: 8.5, categoryName: 'Food' } })
+  })
+
+  it('refuses another user’s batch', async () => {
+    mockPrisma.importBatch.findFirst.mockResolvedValue(null)
+    expect(await getImportBatchForUser(USER, 'bx')).toEqual({ ok: false, error: 'Import not found or access denied' })
   })
 })

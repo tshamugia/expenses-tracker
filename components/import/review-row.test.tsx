@@ -21,6 +21,7 @@ const expense: ImportRowItem = {
   status: 'NEEDS_REVIEW',
   categoryId: null,
   transactionId: null,
+  matchedRulePattern: null,
   possibleDuplicate: null,
 }
 
@@ -55,9 +56,27 @@ describe('ReviewRow', () => {
     expect(onReview).toHaveBeenCalledWith('row-1', {
       action: 'confirm',
       categoryId: 'cat-1',
+      learnRule: { pattern: 'RESTAURANT' },
       description: 'Dinner',
       date: new Date('2026-11-18T00:00:00.000Z'),
     })
+  })
+
+  it('learns an edited pattern, or nothing when "remember" is unticked', async () => {
+    const user = userEvent.setup()
+    renderRow(expense)
+    await user.selectOptions(screen.getByLabelText('Category'), 'cat-2')
+    const pattern = screen.getByLabelText('Descriptions containing')
+    expect(pattern).toHaveValue('RESTAURANT')
+    await user.clear(pattern)
+    await user.type(pattern, 'KAKHELEBI')
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(onReview).toHaveBeenLastCalledWith('row-1', expect.objectContaining({ learnRule: { pattern: 'KAKHELEBI' } }))
+
+    await user.click(screen.getByLabelText('Remember for next time'))
+    expect(screen.queryByLabelText('Descriptions containing')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(onReview).toHaveBeenLastCalledWith('row-1', expect.objectContaining({ learnRule: null }))
   })
 
   it('confirms income with an optional source', async () => {
@@ -65,6 +84,7 @@ describe('ReviewRow', () => {
     renderRow({ ...expense, amount: 3200, description: 'SALARY' })
 
     expect(screen.queryByLabelText('Category')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Remember for next time')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(onReview).toHaveBeenCalledWith('row-1', expect.objectContaining({ action: 'confirm', incomeSourceId: null }))
   })

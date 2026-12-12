@@ -3,7 +3,8 @@
 /**
  * One row of the import review queue: the bank's line, with what the user
  * can change before it enters the ledger (category or income source,
- * description, date) and three ways out — confirm, ignore, or "already
+ * description, date), the rule to learn for next time (expenses), and three
+ * ways out — confirm, ignore, or "already
  * recorded" when it matches an entry they made by hand.
  */
 
@@ -13,6 +14,7 @@ import { Check, Link2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { deriveRule } from '@/lib/services/statement-import/categorizer'
 import type { ImportRowItem, ReviewRowInput } from '@/types/import-types'
 import { formatDay, formatSignedAmount, fromDayInput, toDayInput } from './format'
 import { NativeSelect } from './native-select'
@@ -32,11 +34,15 @@ export function ReviewRow({ row, categories, incomeSources, disabled, onReview }
   const [incomeSourceId, setIncomeSourceId] = useState('')
   const [description, setDescription] = useState(row.description)
   const [date, setDate] = useState(toDayInput(row.date))
+  const [remember, setRemember] = useState(true)
+  const [pattern, setPattern] = useState(() => deriveRule(row.description).pattern)
 
   const confirm = () =>
     onReview(row.id, {
       action: 'confirm',
-      ...(isExpense ? { categoryId } : { incomeSourceId: incomeSourceId || null }),
+      ...(isExpense
+        ? { categoryId, learnRule: remember && pattern.trim() ? { pattern } : null }
+        : { incomeSourceId: incomeSourceId || null }),
       description,
       date: fromDayInput(date),
     })
@@ -111,6 +117,30 @@ export function ReviewRow({ row, categories, incomeSources, disabled, onReview }
           disabled={disabled}
         />
       </div>
+
+      {isExpense && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              disabled={disabled}
+            />
+            {t('remember')}
+          </label>
+          {remember && (
+            <Input
+              aria-label={t('rulePattern')}
+              title={t('ruleHint')}
+              value={pattern}
+              onChange={(e) => setPattern(e.target.value)}
+              disabled={disabled}
+              className="h-8 w-48"
+            />
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <Button size="sm" className="gap-1" onClick={confirm} disabled={disabled || (isExpense && !categoryId) || !date}>

@@ -46,6 +46,7 @@ model User {
   auditLogs      AuditLog[]
   pendingActions PendingAction[]
   importBatches  ImportBatch[]
+  categoryRules  CategoryRule[]
 }
 
 // Legacy table from an earlier auth implementation; still present on the live
@@ -602,6 +603,7 @@ model Category {
 
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions  Transaction[]
+  categoryRules CategoryRule[]
 
   @@unique([userId, categoryName]) // Prevent duplicate category names per user
   @@index([userId]) // Optimize queries by userId
@@ -704,11 +706,31 @@ model ImportRow {
   categoryId          String?         @db.Uuid
   transactionId       String?         @db.Uuid // the Transaction created from (or linked to) this row
   possibleDuplicateId String?         @db.Uuid // a manual Transaction that looks like the same payment
+  matchedRuleId       String?         @db.Uuid // the CategoryRule that auto-categorised this row
 
   batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
 
   @@index([batchId, status])
   @@index([externalId])
+}
+
+// Self-learning categorisation (Phase 6A §4.2): a case-insensitive substring
+// of the bank description → category. Learnt when the user confirms or
+// re-categorises an imported expense; applied to later imports.
+model CategoryRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  pattern    String // upper-case substring, e.g. "GOODWILL"
+  categoryId String   @db.Uuid
+  hitCount   Int      @default(0) // rows it categorised — higher wins when two rules match
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pattern])
+  @@index([userId])
 }
 
 /// Ledger of scheduled job runs (cron). One row per job per period ("YYYY-MM"
