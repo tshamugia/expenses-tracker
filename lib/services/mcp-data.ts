@@ -16,6 +16,9 @@ import {
   type UpdateExpenseInput,
 } from '@/lib/services/expense-service'
 import { buildDashboardData, buildPlanView, computeStabilityProgress } from '@/lib/services/plan-view'
+import { checkAffordabilityForUser, type AffordabilityResult } from '@/lib/services/affordability'
+import { getMonthlyHistoryForUser, type MonthlyHistory } from '@/lib/services/monthly-history'
+import type { Currency } from '@/lib/utils/currency-conversion'
 import { buildDebtsOverview } from '@/lib/services/debt-overview'
 import { buildGoalsOverview } from '@/lib/services/goal-overview'
 import { addExpenseTransaction, type QuickAddResult } from '@/lib/services/quick-add'
@@ -93,6 +96,20 @@ export type McpWriteOutcome<T> = Outcome<T>
 
 export function mcpGetDashboard(userId: string, now: Date = new Date()): Promise<DashboardData> {
   return buildDashboardData(userId, now)
+}
+
+/** Closed months (plan vs actual, verdicts) and their trend — read-only. */
+export function mcpGetMonthlyHistory(userId: string, months?: number): Promise<MonthlyHistory> {
+  return getMonthlyHistoryForUser(userId, months)
+}
+
+/** "Can I afford X?" against Safe-to-Spend and goal savings — read-only. */
+export function mcpCheckAffordability(
+  userId: string,
+  input: { amount: number; currency?: Currency },
+  now: Date = new Date()
+): Promise<AffordabilityResult> {
+  return checkAffordabilityForUser(userId, input, now)
 }
 
 /**
