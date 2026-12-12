@@ -26,6 +26,7 @@ import { PaymentCardForm, type PaymentCardFormData } from '@/components/payments
 import { IconPicker, ExpenseIcon } from './expense-icons'
 import { toast } from 'sonner'
 import { useDefaultCurrency } from '@/components/providers/default-currency-provider'
+import { toDateInputValue } from '@/lib/utils/date-helpers'
 
 interface ExpenseFormProps {
   isOpen: boolean
@@ -74,7 +75,7 @@ export function ExpenseForm({
     currency: defaultCurrency,
     category: '',
     icon: null,
-    date: new Date().toISOString().split('T')[0],
+    date: toDateInputValue(),
     notes: '',
     paymentCardId: 'none',
     recurrence: 'none',
@@ -134,8 +135,8 @@ export function ExpenseForm({
       if (initialData) {
         // Editing mode - pre-fill with expense data
         const formattedDate = initialData.nextDueDate
-          ? new Date(initialData.nextDueDate).toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0]
+          ? toDateInputValue(initialData.nextDueDate)
+          : toDateInputValue()
 
         setFormData({
           title: initialData.title || '',
@@ -156,7 +157,7 @@ export function ExpenseForm({
           currency: defaultCurrency,
           category: '',
           icon: null,
-          date: new Date().toISOString().split('T')[0],
+          date: toDateInputValue(),
           notes: '',
           paymentCardId: 'none',
           recurrence: 'none',
@@ -214,7 +215,7 @@ export function ExpenseForm({
       currency: defaultCurrency,
       category: '',
       icon: null,
-      date: new Date().toISOString().split('T')[0],
+      date: toDateInputValue(),
       notes: '',
       paymentCardId: 'none',
       recurrence: 'none',

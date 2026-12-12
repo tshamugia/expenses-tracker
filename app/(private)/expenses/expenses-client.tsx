@@ -22,7 +22,11 @@ import {
   deleteExpense,
   markExpensePaid,
 } from '@/lib/actions/expense-actions'
-import { buildRecurrenceRule, type RecurrenceFrequency } from '@/lib/utils/date-helpers'
+import {
+  buildRecurrenceRule,
+  isOverdue as isPastDueDay,
+  type RecurrenceFrequency,
+} from '@/lib/utils/date-helpers'
 import { toast } from 'sonner'
 
 interface ExpensesClientProps {
@@ -39,11 +43,13 @@ interface ExpensesClientProps {
 }
 
 // Transform Prisma expense to UI expense
-function transformExpense(expense: SerializedExpenseWithRelations): ExpenseListItem {
+export function transformExpense(expense: SerializedExpenseWithRelations): ExpenseListItem {
   const latestPayment = expense.payments?.[0]
   const nextDueDate = expense.nextDueDate
   const isPaid = latestPayment?.paid ?? false
-  const isOverdue = nextDueDate ? nextDueDate < new Date() && !isPaid : false
+  // Day-granular: a payment due today is not overdue (the due date is stored as
+  // midnight UTC, which is already 04:00 in Tbilisi)
+  const isOverdue = !isPaid && isPastDueDay(nextDueDate)
 
   return {
     id: expense.id,
