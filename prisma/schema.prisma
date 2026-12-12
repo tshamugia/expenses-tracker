@@ -565,3 +565,13 @@ model Notification {
   @@index([userId, isRead]) // Optimize queries by userId and read status
   @@index([createdAt]) // Optimize sorting by date
 }
+
+// Last known NBG exchange rate per currency. Refreshed whenever the NBG API
+// answers; read back when it doesn't, so conversions never fall back to 1:1.
+model ExchangeRate {
+  code      String   @id // 'USD' | 'EUR'
+  rate      Decimal  @db.Decimal(14, 6)
+  rateDate  String   // NBG publication date of this rate
+  data      Json     // full NBG CurrencyRate payload
+  updatedAt DateTime @updatedAt
+}

@@ -26,27 +26,21 @@ export function convertCurrency(
   // If same currency, no conversion needed
   if (fromCurrency === toCurrency) return amount
 
-  // If rates not available, return original amount
-  if (!usdRate || !eurRate) return amount
-
-  // Convert to GEL first
-  let gelAmount = amount
-  if (fromCurrency === 'USD') {
-    gelAmount = amount * usdRate.rate
-  } else if (fromCurrency === 'EUR') {
-    gelAmount = amount * eurRate.rate
+  // Only the rates this conversion actually uses are required; a missing EUR
+  // rate must not break a USD ↔ GEL conversion. getMainCurrencyRates already
+  // falls back to the last known rate, so a missing rate here means none was
+  // ever stored — the amount is returned unconverted as a last resort.
+  const rateFor = (currency: Currency): number | null => {
+    if (currency === 'GEL') return 1
+    const rate = currency === 'USD' ? usdRate : currency === 'EUR' ? eurRate : null
+    return rate && rate.rate > 0 ? rate.rate : null
   }
+  const fromRate = rateFor(fromCurrency)
+  const toRate = rateFor(toCurrency)
+  if (fromRate === null || toRate === null) return amount
 
-  // Convert from GEL to target currency
-  if (toCurrency === 'GEL') {
-    return gelAmount
-  } else if (toCurrency === 'USD') {
-    return gelAmount / usdRate.rate
-  } else if (toCurrency === 'EUR') {
-    return gelAmount / eurRate.rate
-  }
-
-  return amount
+  // Convert to GEL first, then from GEL to the target currency
+  return (amount * fromRate) / toRate
 }
 
 /**
