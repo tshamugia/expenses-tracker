@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockSend } = vi.hoisted(() => ({
+const { mockSend, mockGetLocale } = vi.hoisted(() => ({
   mockSend: vi.fn(),
+  mockGetLocale: vi.fn(),
 }))
+
+// No request scope by default (like the cron): the default locale applies
+vi.mock('next-intl/server', () => ({ getLocale: mockGetLocale }))
 
 // Resend is instantiated with `new`, so the mock is a class whose instances
 // expose the same `emails.send` the service calls.
@@ -19,6 +23,7 @@ import {
   sendPasswordResetEmail,
   sendPaymentReminderEmail,
   sendVerificationEmail,
+  escapeHtml,
 } from './email'
 
 const ORIGINAL_ENV = {
@@ -34,6 +39,7 @@ const restoreEnv = (key: keyof typeof ORIGINAL_ENV) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockGetLocale.mockRejectedValue(new Error('No request scope'))
   mockSend.mockResolvedValue({ data: { id: 'email-1' }, error: null })
   process.env.RESEND_API_KEY = 're_test_key'
   delete process.env.EMAIL_FROM
@@ -148,5 +154,81 @@ describe('email senders use EMAIL_FROM', () => {
     expect(result.success).toBe(true)
     expect(mockSend).not.toHaveBeenCalled()
     logSpy.mockRestore()
+  })
+})
+
+describe('sendPaymentReminderEmail — wording and locale', () => {
+  const base = {
+    email: 'user@example.com',
+    userName: 'Giorgi',
+    expenseTitle: 'Rent',
+    amount: 1200,
+    currency: 'GEL',
+    dueDate: new Date(2026, 0, 5),
+  }
+  const sent = () => mockSend.mock.calls[0][0] as { subject: string; html: string }
+
+  it('says "overdue" for a past due date instead of "Due in -3 days"', async () => {
+    await sendPaymentReminderEmail({ ...base, daysUntilDue: -3 })
+
+    expect(sent().subject).toBe('Payment Reminder: Rent - 3 days overdue')
+    expect(sent().html).not.toContain('-3')
+    expect(sent().html).toContain('This payment is past its due date:')
+  })
+
+  it('keeps the English upcoming wording by default', async () => {
+    await sendPaymentReminderEmail({ ...base, daysUntilDue: 3 })
+
+    expect(sent().subject).toBe('Payment Reminder: Rent - Due in 3 days')
+    expect(sent().html).toContain('Hi Giorgi,')
+    expect(sent().html).toContain('lang="en"')
+  })
+
+  it('is written in Georgian when the request locale is ka', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+
+    await sendPaymentReminderEmail({ ...base, daysUntilDue: 1 })
+
+    expect(sent().subject).toBe('გადახდის შეხსენება: Rent - ვადა ხვალ იწურება!')
+    expect(sent().html).toContain('გამარჯობა, Giorgi!')
+    expect(sent().html).toContain('lang="ka"')
+    expect(sent().html).not.toContain('Payment Reminder')
+  })
+
+  it('escapes the expense title and name in the HTML', async () => {
+    await sendPaymentReminderEmail({
+      ...base,
+      userName: '<b>G</b>',
+      expenseTitle: 'Rent <script>',
+      daysUntilDue: 3,
+    })
+
+    expect(sent().html).toContain('Rent &lt;script&gt;')
+    expect(sent().html).toContain('&lt;b&gt;G&lt;/b&gt;')
+    expect(sent().html).not.toContain('<script>')
+  })
+})
+
+describe('sendGoalMilestoneEmail — greeting locale', () => {
+  it('greets in Georgian when the request locale is ka', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+
+    await sendGoalMilestoneEmail({
+      email: 'user@example.com',
+      userName: 'Giorgi',
+      subject: 's',
+      heading: 'h',
+      body: 'b',
+    })
+
+    expect((mockSend.mock.calls[0][0] as { html: string }).html).toContain(
+      'გამარჯობა, Giorgi!'
+    )
+  })
+})
+
+describe('escapeHtml', () => {
+  it('escapes the HTML-significant characters', () => {
+    expect(escapeHtml(`a&b<c>"d'`)).toBe('a&amp;b&lt;c&gt;&quot;d&#39;')
   })
 })

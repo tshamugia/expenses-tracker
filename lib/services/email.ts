@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
-import { getServerTranslator } from '@/i18n/server-translator'
+import { getServerTranslator, resolveLocale } from '@/i18n/server-translator'
+import type { Locale } from '@/i18n/config'
 
 // Lazy-loaded Resend client - only initialized when accessed (not during build)
 let resendInstance: Resend | null = null
@@ -299,8 +300,25 @@ export async function sendVerificationEmail({
   }
 }
 
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}
+
+/** Escape user-provided text (titles, names) before putting it into email HTML. */
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch])
+}
+
+/** BCP 47 tag used for number/date formatting in emails. */
+const INTL_LOCALE: Record<Locale, string> = { en: 'en-US', ka: 'ka-GE' }
+
 /**
- * Send payment reminder email
+ * Send payment reminder email, in the locale resolved for the current
+ * request (locale cookie), or the default locale outside of a request (cron).
  */
 export async function sendPaymentReminderEmail({
   email,
@@ -312,28 +330,40 @@ export async function sendPaymentReminderEmail({
   daysUntilDue,
 }: SendPaymentReminderEmailParams): Promise<{ success: boolean; error?: string }> {
   try {
+    const locale = await resolveLocale()
+    const t = await getServerTranslator('PaymentReminderEmail')
+
+    const urgencyText =
+      daysUntilDue < 0
+        ? t('overdue', { days: Math.abs(daysUntilDue) })
+        : daysUntilDue === 0
+          ? t('dueToday')
+          : daysUntilDue === 1
+            ? t('dueTomorrow')
+            : t('dueInDays', { days: daysUntilDue })
+    const subject = t('subject', { title: expenseTitle, urgency: urgencyText })
+
     // If no API key configured, log to console (development fallback)
     if (!process.env.RESEND_API_KEY) {
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
       console.log('📧 PAYMENT REMINDER EMAIL (Development Mode)')
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
       console.log(`To: ${email}`)
-      console.log(`Name: ${userName || 'User'}`)
-      console.log(`Expense: ${expenseTitle}`)
+      console.log(`Subject: ${subject}`)
       console.log(`Amount: ${amount} ${currency}`)
       console.log(`Due Date: ${dueDate.toLocaleDateString()}`)
-      console.log(`Days Until Due: ${daysUntilDue}`)
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
 
       return { success: true }
     }
 
-    const formattedAmount = new Intl.NumberFormat('en-US', {
+    const intlLocale = INTL_LOCALE[locale]
+    const formattedAmount = new Intl.NumberFormat(intlLocale, {
       style: 'currency',
       currency: currency,
     }).format(amount)
 
-    const formattedDate = new Intl.DateTimeFormat('en-US', {
+    const formattedDate = new Intl.DateTimeFormat(intlLocale, {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
@@ -341,19 +371,22 @@ export async function sendPaymentReminderEmail({
     }).format(dueDate)
 
     const urgencyColor = daysUntilDue <= 1 ? '#dc2626' : daysUntilDue <= 3 ? '#f59e0b' : '#3b82f6'
-    const urgencyText = daysUntilDue === 0 ? 'Due Today!' : daysUntilDue === 1 ? 'Due Tomorrow!' : `Due in ${daysUntilDue} days`
+    const greeting = userName
+      ? t('greeting', { name: escapeHtml(userName) })
+      : t('greetingNoName')
+    const title = escapeHtml(expenseTitle)
 
     const { error } = await resend.emails.send({
       from: getEmailFrom(),
       to: [email],
-      subject: `Payment Reminder: ${expenseTitle} - ${urgencyText}`,
+      subject,
       html: `
         <!DOCTYPE html>
-        <html>
+        <html lang="${locale}">
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Payment Reminder</title>
+            <title>${t('heading')}</title>
           </head>
           <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6;">
             <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f4f6; padding: 40px 20px;">
@@ -363,7 +396,7 @@ export async function sendPaymentReminderEmail({
                     <!-- Header -->
                     <tr>
                       <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, ${urgencyColor} 0%, ${urgencyColor}dd 100%); border-radius: 8px 8px 0 0;">
-                        <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">💳 Payment Reminder</h1>
+                        <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">💳 ${t('heading')}</h1>
                       </td>
                     </tr>
 
@@ -371,10 +404,10 @@ export async function sendPaymentReminderEmail({
                     <tr>
                       <td style="padding: 40px;">
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          Hi ${userName || 'there'},
+                          ${greeting}
                         </p>
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          This is a friendly reminder about your upcoming payment:
+                          ${daysUntilDue < 0 ? t('introOverdue') : t('intro')}
                         </p>
 
                         <!-- Payment Details Card -->
@@ -384,17 +417,17 @@ export async function sendPaymentReminderEmail({
                               <!-- Expense Title -->
                               <div style="margin-bottom: 20px;">
                                 <div style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
-                                  EXPENSE
+                                  ${t('labelExpense')}
                                 </div>
                                 <div style="color: #111827; font-size: 20px; font-weight: 700;">
-                                  ${expenseTitle}
+                                  ${title}
                                 </div>
                               </div>
 
                               <!-- Amount -->
                               <div style="margin-bottom: 20px;">
                                 <div style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
-                                  AMOUNT
+                                  ${t('labelAmount')}
                                 </div>
                                 <div style="color: #111827; font-size: 32px; font-weight: 700;">
                                   ${formattedAmount}
@@ -404,7 +437,7 @@ export async function sendPaymentReminderEmail({
                               <!-- Due Date -->
                               <div style="margin-bottom: 20px;">
                                 <div style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
-                                  DUE DATE
+                                  ${t('labelDueDate')}
                                 </div>
                                 <div style="color: #111827; font-size: 16px; font-weight: 600;">
                                   ${formattedDate}
@@ -420,7 +453,7 @@ export async function sendPaymentReminderEmail({
                         </table>
 
                         <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 24px;">
-                          Don't forget to mark this payment as complete in your ExtraTracker dashboard once you've made the payment.
+                          ${t('markPaid')}
                         </p>
 
                         <!-- CTA Button -->
@@ -428,14 +461,14 @@ export async function sendPaymentReminderEmail({
                           <tr>
                             <td align="center">
                               <a href="${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/expenses" style="display: inline-block; background-color: ${urgencyColor}; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-size: 16px; font-weight: 600;">
-                                View in Dashboard
+                                ${t('cta')}
                               </a>
                             </td>
                           </tr>
                         </table>
 
                         <p style="margin: 0 0 20px; color: #6b7280; font-size: 14px; line-height: 20px;">
-                          You're receiving this email because you have email notifications enabled in your ExtraTracker settings. You can adjust your notification preferences anytime.
+                          ${t('why')}
                         </p>
                       </td>
                     </tr>
@@ -444,10 +477,10 @@ export async function sendPaymentReminderEmail({
                     <tr>
                       <td style="padding: 30px 40px; background-color: #f9fafb; border-radius: 0 0 8px 8px; text-align: center;">
                         <p style="margin: 0; color: #6b7280; font-size: 14px; line-height: 20px;">
-                          © ${new Date().getFullYear()} ExtraTracker. All rights reserved.
+                          ${t('rights', { year: new Date().getFullYear() })}
                         </p>
                         <p style="margin: 10px 0 0; color: #9ca3af; font-size: 12px; line-height: 18px;">
-                          This is an automated reminder. Please do not reply to this email.
+                          ${t('automated')}
                         </p>
                       </td>
                     </tr>
@@ -578,6 +611,10 @@ export async function sendGoalMilestoneEmail({
   body,
 }: SendGoalMilestoneEmailParams): Promise<{ success: boolean; error?: string }> {
   try {
+    const t = await getServerTranslator('MilestoneEmail')
+    const greeting = userName
+      ? t('greeting', { name: escapeHtml(userName) })
+      : t('greetingNoName')
     if (!process.env.RESEND_API_KEY) {
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
       console.log('📧 GOAL MILESTONE EMAIL (Development Mode)')
@@ -599,7 +636,7 @@ export async function sendGoalMilestoneEmail({
         <html>
           <body style="font-family: sans-serif; color: #111; max-width: 480px; margin: 0 auto; padding: 24px;">
             <h2 style="color: #059669;">${heading}</h2>
-            <p>${userName ? `Hi ${userName},` : 'Hi there,'}</p>
+            <p>${greeting}</p>
             <p style="font-size: 16px; line-height: 24px;">${body}</p>
             <p style="color: #999; font-size: 12px;">ExtraTracker</p>
           </body>

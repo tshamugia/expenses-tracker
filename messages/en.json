@@ -609,5 +609,39 @@
     "approve": "Approve",
     "invalidTitle": "Invalid authorization request",
     "invalidDescription": "The app that sent you here is not registered or used a redirect address it did not register. Nothing was shared."
+  },
+  "PaymentNotifications": {
+    "reminderTitle": "Payment Reminder",
+    "upcomingMessage": "{title} is due in {days, plural, one {# day} other {# days}}",
+    "dueTodayMessage": "{title} is due today",
+    "overdueTitle": "Overdue Payment",
+    "overdueMessage": "{title} is {days, plural, one {# day} other {# days}} overdue",
+    "newDueTodayTitle": "New Payment Due Today",
+    "newOverdueTitle": "New Overdue Payment Added",
+    "newOverdueMessage": "{title} was due {days, plural, one {# day} other {# days}} ago"
+  },
+  "PaymentReminderEmail": {
+    "heading": "Payment Reminder",
+    "subject": "Payment Reminder: {title} - {urgency}",
+    "greeting": "Hi {name},",
+    "greetingNoName": "Hi there,",
+    "intro": "This is a friendly reminder about your upcoming payment:",
+    "introOverdue": "This payment is past its due date:",
+    "labelExpense": "Expense",
+    "labelAmount": "Amount",
+    "labelDueDate": "Due date",
+    "dueToday": "Due today!",
+    "dueTomorrow": "Due tomorrow!",
+    "dueInDays": "Due in {days} days",
+    "overdue": "{days, plural, one {# day} other {# days}} overdue",
+    "markPaid": "Don't forget to mark this payment as complete in your ExtraTracker dashboard once you've made the payment.",
+    "cta": "View in Dashboard",
+    "why": "You're receiving this email because you have email notifications enabled in your ExtraTracker settings. You can adjust your notification preferences anytime.",
+    "rights": "© {year} ExtraTracker. All rights reserved.",
+    "automated": "This is an automated reminder. Please do not reply to this email."
+  },
+  "MilestoneEmail": {
+    "greeting": "Hi {name},",
+    "greetingNoName": "Hi there,"
   }
 }

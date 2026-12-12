@@ -22,6 +22,94 @@ export interface NotificationResult {
   errors: string[]
 }
 
+/** Reminder lead time when the user has no (valid) notifyBeforeDays setting. */
+export const DEFAULT_NOTIFY_BEFORE_DAYS = 3
+const MAX_NOTIFY_BEFORE_DAYS = 30
+
+/**
+ * The user's reminder lead time in days (NotificationPreference.notifyBeforeDays),
+ * falling back to the default when there is no preference row or the stored
+ * value is not a whole number in 0..30.
+ */
+export function resolveNotifyBeforeDays(value: number | null | undefined): number {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_NOTIFY_BEFORE_DAYS
+    ? value
+    : DEFAULT_NOTIFY_BEFORE_DAYS
+}
+
+/**
+ * Whether the user wants notification emails. Email is on by default (the
+ * column defaults to true and a user may have no preference row yet), so only
+ * an explicit emailEnabled = false turns it off. In-app notifications and push
+ * (gated by pushEnabled in push-service) are not affected.
+ */
+export function isEmailEnabled(
+  prefs: { emailEnabled?: boolean | null } | null | undefined
+): boolean {
+  return prefs?.emailEnabled !== false
+}
+
+/** Email + name of the user, or null when they turned notification emails off. */
+async function getEmailRecipient(
+  userId: string
+): Promise<{ email: string; name: string | null } | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      email: true,
+      name: true,
+      notificationPreferences: { select: { emailEnabled: true } },
+    },
+  })
+  if (!user || !isEmailEnabled(user.notificationPreferences)) return null
+  return { email: user.email, name: user.name }
+}
+
+type PaymentTranslator = Awaited<ReturnType<typeof getServerTranslator>>
+
+/**
+ * Title, text and type of a scheduled payment reminder: overdue, or due in
+ * exactly notifyBeforeDays days. Null for any other day.
+ */
+function describePaymentReminder(
+  t: PaymentTranslator,
+  title: string,
+  daysUntilDue: number,
+  notifyBeforeDays: number
+): { type: 'payment' | 'error'; title: string; message: string } | null {
+  if (daysUntilDue < 0) {
+    return {
+      type: 'error',
+      title: t('overdueTitle'),
+      message: t('overdueMessage', { title, days: Math.abs(daysUntilDue) }),
+    }
+  }
+  if (daysUntilDue === notifyBeforeDays) {
+    return {
+      type: 'payment',
+      title: t('reminderTitle'),
+      message:
+        daysUntilDue === 0
+          ? t('dueTodayMessage', { title })
+          : t('upcomingMessage', { title, days: daysUntilDue }),
+    }
+  }
+  return null
+}
+
+/** Start and end of the day that is `days` days after `today` (local time). */
+function dayBounds(today: Date, days: number): { start: Date; end: Date } {
+  const start = new Date(today)
+  start.setDate(today.getDate() + days)
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setHours(23, 59, 59, 999)
+  return { start, end }
+}
+
 /**
  * Dedup for overdue payment reminders (same approach as the debt reminders'
  * metadata marker): true when the user already has an overdue notification
@@ -53,18 +141,20 @@ async function hasOverduePaymentNotification(
  * This should be called by a cron job or scheduled task
  *
  * Notification triggers (ONLY these two):
- * - Payments due in exactly 3 days (upcoming reminder)
+ * - Payments due in exactly notifyBeforeDays days (default 3; upcoming reminder)
  * - Overdue payments (past due date and not paid)
  *
- * Always sends BOTH email AND in-app notifications
+ * Always creates the in-app notification; the email goes out only when the
+ * user has email notifications enabled. Texts use the request locale, or the
+ * default locale (English) when run from the cron, since no per-user language
+ * is stored.
  */
 export async function sendUpcomingPaymentNotifications(): Promise<NotificationResult> {
   const errors: string[] = []
   let sentCount = 0
 
   try {
-    // Get ALL users (we'll send notifications regardless of emailEnabled preference)
-    // But we'll respect emailEnabled for sending actual emails
+    // In-app notifications go to every user; emailEnabled gates only the email
     const users = await prisma.user.findMany({
       select: {
         id: true,
@@ -73,6 +163,7 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
         notificationPreferences: {
           select: {
             emailEnabled: true,
+            notifyBeforeDays: true,
           },
         },
       },
@@ -83,19 +174,19 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
     const now = new Date()
     now.setHours(0, 0, 0, 0) // Start of today
 
-    const threeDaysFromNow = new Date(now)
-    threeDaysFromNow.setDate(now.getDate() + 3)
-    threeDaysFromNow.setHours(23, 59, 59, 999) // End of day 3
-
-    const threeDaysStart = new Date(now)
-    threeDaysStart.setDate(now.getDate() + 3)
-    threeDaysStart.setHours(0, 0, 0, 0) // Start of day 3
+    const t = await getServerTranslator('PaymentNotifications')
 
     // Process each user
     for (const user of users) {
       try {
+        const notifyBeforeDays = resolveNotifyBeforeDays(
+          user.notificationPreferences?.notifyBeforeDays
+        )
+        const reminderDay = dayBounds(now, notifyBeforeDays)
+        const wantsEmail = isEmailEnabled(user.notificationPreferences)
+
         // Find payments that match our criteria:
-        // 1. Due in exactly 3 days (between start and end of day 3)
+        // 1. Due in exactly notifyBeforeDays days
         // 2. Overdue (before today)
         const paymentsToNotify = await prisma.payment.findMany({
           where: {
@@ -104,11 +195,11 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
             },
             paid: false,
             OR: [
-              // Payments due in exactly 3 days
+              // Payments due in exactly notifyBeforeDays days
               {
                 dueDate: {
-                  gte: threeDaysStart,
-                  lte: threeDaysFromNow,
+                  gte: reminderDay.start,
+                  lte: reminderDay.end,
                 },
               },
               // Overdue payments (before today)
@@ -152,33 +243,31 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
           }
 
           // Determine notification type and message based on days until due
-          let notificationType: 'payment' | 'warning' | 'error' = 'payment'
-          let notificationTitle = 'Payment Reminder'
-          let messageText = ''
-
-          if (daysUntilDue < 0) {
-            // Overdue
-            // Dedup: at most one overdue notification per payment
-            if (await hasOverduePaymentNotification(user.id, payment.id)) {
-              console.log(`  Skipping already-notified overdue payment: ${payment.expense.title}`)
-              continue
-            }
-            const daysOverdue = Math.abs(daysUntilDue)
-            notificationType = 'error'
-            notificationTitle = 'Overdue Payment'
-            messageText = `${payment.expense.title} is ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'} overdue`
-            console.log(`  Sending overdue notice for: ${payment.expense.title} (${daysOverdue} days overdue)`)
-          } else if (daysUntilDue === 3) {
-            // Due in 3 days
-            notificationType = 'payment'
-            notificationTitle = 'Payment Reminder'
-            messageText = `${payment.expense.title} is due in 3 days`
-            console.log(`  Sending 3-day reminder for: ${payment.expense.title}`)
-          } else {
+          const reminder = describePaymentReminder(
+            t,
+            payment.expense.title,
+            daysUntilDue,
+            notifyBeforeDays
+          )
+          if (!reminder) {
             // This shouldn't happen based on our query, but just in case
             console.log(`  Skipping unexpected payment: ${payment.expense.title} (${daysUntilDue} days)`)
             continue
           }
+          // Dedup: at most one overdue notification per payment
+          if (
+            daysUntilDue < 0 &&
+            (await hasOverduePaymentNotification(user.id, payment.id))
+          ) {
+            console.log(`  Skipping already-notified overdue payment: ${payment.expense.title}`)
+            continue
+          }
+          const {
+            type: notificationType,
+            title: notificationTitle,
+            message: messageText,
+          } = reminder
+          console.log(`  Sending ${notificationType} reminder for: ${payment.expense.title} (${daysUntilDue} days)`)
 
           // ALWAYS create in-app notification (regardless of email preference)
           await prisma.notification.create({
@@ -208,7 +297,11 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
             url: '/expenses',
           })
 
-          // ALWAYS send email (regardless of emailEnabled preference)
+          if (!wantsEmail) {
+            console.log(`  Email skipped (email notifications are off)`)
+            continue
+          }
+
           const emailResult = await sendPaymentReminderEmail({
             email: user.email,
             userName: user.name || undefined,
@@ -257,7 +350,8 @@ export async function sendUpcomingPaymentNotifications(): Promise<NotificationRe
  * Create instant notification when a new expense is added with past or overdue due date
  * This should be called immediately after creating an expense with a past due date
  *
- * Always sends BOTH email AND in-app notifications
+ * Always creates the in-app notification; emails only when the user has
+ * email notifications enabled.
  */
 export async function notifyPastOrOverdueExpense(
   userId: string,
@@ -275,6 +369,7 @@ export async function notifyPastOrOverdueExpense(
       select: {
         email: true,
         name: true,
+        notificationPreferences: { select: { emailEnabled: true } },
       },
     })
 
@@ -296,20 +391,21 @@ export async function notifyPastOrOverdueExpense(
       return { success: true } // Not overdue, no notification needed
     }
 
+    const t = await getServerTranslator('PaymentNotifications')
     let notificationType: 'warning' | 'error' = 'warning'
-    let notificationTitle = 'New Payment Due Today'
+    let notificationTitle = t('newDueTodayTitle')
     let messageText = ''
 
     if (daysUntilDue < 0) {
       // Overdue
       const daysOverdue = Math.abs(daysUntilDue)
       notificationType = 'error'
-      notificationTitle = 'New Overdue Payment Added'
-      messageText = `${expenseTitle} was due ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'} ago`
+      notificationTitle = t('newOverdueTitle')
+      messageText = t('newOverdueMessage', { title: expenseTitle, days: daysOverdue })
       console.log(`Creating instant notification: ${expenseTitle} is ${daysOverdue} days overdue`)
     } else {
       // Due today
-      messageText = `${expenseTitle} is due today`
+      messageText = t('dueTodayMessage', { title: expenseTitle })
       console.log(`Creating instant notification: ${expenseTitle} is due today`)
     }
 
@@ -342,7 +438,10 @@ export async function notifyPastOrOverdueExpense(
       url: '/expenses',
     })
 
-    // ALWAYS send email (regardless of emailEnabled preference)
+    if (!isEmailEnabled(user.notificationPreferences)) {
+      return { success: true }
+    }
+
     const emailResult = await sendPaymentReminderEmail({
       email: user.email,
       userName: user.name || undefined,
@@ -373,8 +472,8 @@ export async function notifyPastOrOverdueExpense(
 /**
  * Manual trigger for testing - checks and sends notifications for a specific user
  * Same rules as main notification service:
- * - Only 3-day and overdue notifications
- * - Always sends both email and in-app notifications
+ * - Only notifyBeforeDays-day and overdue notifications
+ * - Always creates in-app notifications; emails only when enabled
  */
 export async function sendUserPaymentNotifications(
   userId: string
@@ -389,6 +488,9 @@ export async function sendUserPaymentNotifications(
       select: {
         email: true,
         name: true,
+        notificationPreferences: {
+          select: { emailEnabled: true, notifyBeforeDays: true },
+        },
       },
     })
 
@@ -403,15 +505,14 @@ export async function sendUserPaymentNotifications(
     const now = new Date()
     now.setHours(0, 0, 0, 0)
 
-    const threeDaysFromNow = new Date(now)
-    threeDaysFromNow.setDate(now.getDate() + 3)
-    threeDaysFromNow.setHours(23, 59, 59, 999)
+    const notifyBeforeDays = resolveNotifyBeforeDays(
+      user.notificationPreferences?.notifyBeforeDays
+    )
+    const reminderDay = dayBounds(now, notifyBeforeDays)
+    const wantsEmail = isEmailEnabled(user.notificationPreferences)
+    const t = await getServerTranslator('PaymentNotifications')
 
-    const threeDaysStart = new Date(now)
-    threeDaysStart.setDate(now.getDate() + 3)
-    threeDaysStart.setHours(0, 0, 0, 0)
-
-    // Find payments: 3 days out OR overdue
+    // Find payments: notifyBeforeDays days out OR overdue
     const paymentsToNotify = await prisma.payment.findMany({
       where: {
         expense: {
@@ -419,11 +520,11 @@ export async function sendUserPaymentNotifications(
         },
         paid: false,
         OR: [
-          // Payments due in exactly 3 days
+          // Payments due in exactly notifyBeforeDays days
           {
             dueDate: {
-              gte: threeDaysStart,
-              lte: threeDaysFromNow,
+              gte: reminderDay.start,
+              lte: reminderDay.end,
             },
           },
           // Overdue payments
@@ -458,24 +559,25 @@ export async function sendUserPaymentNotifications(
         continue
       }
 
-      let notificationType: 'payment' | 'error' = 'payment'
-      let notificationTitle = 'Payment Reminder'
-      let messageText = ''
-
-      if (daysUntilDue < 0) {
-        // Dedup: at most one overdue notification per payment
-        if (await hasOverduePaymentNotification(userId, payment.id)) {
-          continue
-        }
-        const daysOverdue = Math.abs(daysUntilDue)
-        notificationType = 'error'
-        notificationTitle = 'Overdue Payment'
-        messageText = `${payment.expense.title} is ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'} overdue`
-      } else if (daysUntilDue === 3) {
-        messageText = `${payment.expense.title} is due in 3 days`
-      } else {
-        continue // Skip other days
+      const reminder = describePaymentReminder(
+        t,
+        payment.expense.title,
+        daysUntilDue,
+        notifyBeforeDays
+      )
+      if (!reminder) continue // Skip other days
+      // Dedup: at most one overdue notification per payment
+      if (
+        daysUntilDue < 0 &&
+        (await hasOverduePaymentNotification(userId, payment.id))
+      ) {
+        continue
       }
+      const {
+        type: notificationType,
+        title: notificationTitle,
+        message: messageText,
+      } = reminder
 
       // ALWAYS create in-app notification
       await prisma.notification.create({
@@ -503,7 +605,8 @@ export async function sendUserPaymentNotifications(
         url: '/expenses',
       })
 
-      // ALWAYS send email
+      if (!wantsEmail) continue
+
       const emailResult = await sendPaymentReminderEmail({
         email: user.email,
         userName: user.name || undefined,
@@ -592,7 +695,9 @@ export async function sendUpcomingDebtNotifications(): Promise<NotificationResul
         id: true,
         email: true,
         name: true,
-        notificationPreferences: { select: { notifyBeforeDays: true } },
+        notificationPreferences: {
+          select: { notifyBeforeDays: true, emailEnabled: true },
+        },
       },
     })
 
@@ -603,8 +708,10 @@ export async function sendUpcomingDebtNotifications(): Promise<NotificationResul
 
     for (const user of users) {
       try {
-        const notifyBeforeDays =
-          user.notificationPreferences?.notifyBeforeDays ?? 3
+        const notifyBeforeDays = resolveNotifyBeforeDays(
+          user.notificationPreferences?.notifyBeforeDays
+        )
+        const wantsEmail = isEmailEnabled(user.notificationPreferences)
         const windowEnd = new Date(now)
         windowEnd.setDate(now.getDate() + notifyBeforeDays)
         windowEnd.setHours(23, 59, 59, 999)
@@ -688,6 +795,8 @@ export async function sendUpcomingDebtNotifications(): Promise<NotificationResul
             url: `/debts/${item.debt.id}`,
           })
 
+          if (!wantsEmail) continue
+
           const emailResult = await sendPaymentReminderEmail({
             email: user.email,
             userName: user.name || undefined,
@@ -753,10 +862,7 @@ export async function notifyGoalAchieved(
 
     await sendPushToUser(userId, { title, body: message, url: '/goals' })
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, name: true },
-    })
+    const user = await getEmailRecipient(userId)
     if (user) {
       await sendGoalMilestoneEmail({
         email: user.email,
@@ -804,10 +910,7 @@ export async function notifyReserveStageReached(
 
     await sendPushToUser(userId, { title, body: message, url: '/goals' })
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, name: true },
-    })
+    const user = await getEmailRecipient(userId)
     if (user) {
       await sendGoalMilestoneEmail({
         email: user.email,
@@ -991,10 +1094,7 @@ export async function notifyCategoryLimitThreshold(
       url: '/expenses?tab=categories',
     })
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, name: true },
-    })
+    const user = await getEmailRecipient(userId)
 
     if (user) {
       await sendCategoryLimitEmail({
@@ -1046,10 +1146,7 @@ export async function notifyPlanReady(
     })
     await sendPushToUser(userId, { title, body: message, url: '/plan' })
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, name: true },
-    })
+    const user = await getEmailRecipient(userId)
     if (user) {
       await sendGoalMilestoneEmail({
         email: user.email,
@@ -1091,10 +1188,7 @@ export async function notifyMonthCloseReminder(
     })
     await sendPushToUser(userId, { title, body: message, url: '/plan' })
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, name: true },
-    })
+    const user = await getEmailRecipient(userId)
     if (user) {
       await sendGoalMilestoneEmail({
         email: user.email,
@@ -1148,10 +1242,7 @@ export async function notifyMonthClosed(
     })
     await sendPushToUser(userId, { title, body: message, url: '/plan' })
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, name: true },
-    })
+    const user = await getEmailRecipient(userId)
     if (user) {
       await sendGoalMilestoneEmail({
         email: user.email,

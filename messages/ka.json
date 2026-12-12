@@ -609,5 +609,39 @@
     "approve": "დადასტურება",
     "invalidTitle": "არასწორი ავტორიზაციის მოთხოვნა",
     "invalidDescription": "აპლიკაცია, რომელმაც აქ გამოგაგზავნათ, არ არის რეგისტრირებული ან გამოიყენა დაურეგისტრირებელი დაბრუნების მისამართი. არაფერი გაზიარებულა."
+  },
+  "PaymentNotifications": {
+    "reminderTitle": "გადახდის შეხსენება",
+    "upcomingMessage": "{title} — გადახდის ვადა {days} დღეში იწურება",
+    "dueTodayMessage": "{title} — გადახდის ვადა დღეს იწურება",
+    "overdueTitle": "ვადაგადაცილებული გადახდა",
+    "overdueMessage": "{title} — ვადა {days} დღით არის გადაცილებული",
+    "newDueTodayTitle": "დამატებულია დღეს გადასახდელი ხარჯი",
+    "newOverdueTitle": "დამატებულია ვადაგადაცილებული გადახდა",
+    "newOverdueMessage": "{title} — გადახდის ვადა {days} დღის წინ გავიდა"
+  },
+  "PaymentReminderEmail": {
+    "heading": "გადახდის შეხსენება",
+    "subject": "გადახდის შეხსენება: {title} - {urgency}",
+    "greeting": "გამარჯობა, {name}!",
+    "greetingNoName": "გამარჯობა!",
+    "intro": "შეგახსენებთ მოახლოებულ გადახდას:",
+    "introOverdue": "ამ გადახდის ვადა უკვე გავიდა:",
+    "labelExpense": "ხარჯი",
+    "labelAmount": "თანხა",
+    "labelDueDate": "გადახდის ვადა",
+    "dueToday": "ვადა დღეს იწურება!",
+    "dueTomorrow": "ვადა ხვალ იწურება!",
+    "dueInDays": "ვადა {days} დღეში იწურება",
+    "overdue": "ვადა {days} დღით არის გადაცილებული",
+    "markPaid": "გადახდის შემდეგ არ დაგავიწყდეთ, ExtraTracker-ში მონიშნოთ ის გადახდილად.",
+    "cta": "ნახვა აპლიკაციაში",
+    "why": "ამ წერილს იღებთ, რადგან ExtraTracker-ის პარამეტრებში ელფოსტით შეტყობინებები ჩართული გაქვთ. პარამეტრების შეცვლა ნებისმიერ დროს შეგიძლიათ.",
+    "rights": "© {year} ExtraTracker. ყველა უფლება დაცულია.",
+    "automated": "ეს ავტომატური შეხსენებაა. გთხოვთ, ამ წერილს ნუ უპასუხებთ."
+  },
+  "MilestoneEmail": {
+    "greeting": "გამარჯობა, {name}!",
+    "greetingNoName": "გამარჯობა!"
   }
 }
