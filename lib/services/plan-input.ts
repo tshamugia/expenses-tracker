@@ -165,11 +165,18 @@ export async function gatherPlanInput(
   let reserve: PlanInput['reserve'] = null
   const planGoals: PlanInput['goals'] = []
   for (const g of goals) {
-    const saved = roundMoney(g.contributions.reduce((s, c) => s + Number(c.amount), 0))
-    const target = Number(g.targetAmount)
+    // Goal amounts (target, contributions, stored pace) live in the goal's own
+    // currency; the plan is in the default currency, so convert all three —
+    // a $3,000 goal must not be planned as 3,000₾.
+    const saved = roundMoney(
+      g.contributions.reduce((s, c) => s + toDefault(Number(c.amount), g.currency), 0)
+    )
+    const target = toDefault(Number(g.targetAmount), g.currency)
     const remaining = Math.max(0, roundMoney(target - saved))
     const storedContribution =
-      g.monthlyContribution === null ? null : Number(g.monthlyContribution)
+      g.monthlyContribution === null
+        ? null
+        : roundMoney(toDefault(Number(g.monthlyContribution), g.currency))
     if (g.isEmergencyFund) {
       // The reserve has no deadline — it saves at its stored pace (Phase 4b).
       reserve = {
