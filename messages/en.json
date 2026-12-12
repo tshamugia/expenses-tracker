@@ -960,6 +960,23 @@
     "disconnect": "Disconnect",
     "disconnected": "App disconnected"
   },
+  "ClaudeActivity": {
+    "title": "Claude activity",
+    "description": "Every change an AI assistant tried to make through MCP access: what it asked for, through which connection, and what happened.",
+    "empty": "No activity yet. Changes Claude makes will be listed here.",
+    "loadError": "Could not load the activity log.",
+    "byClient": "By {client}",
+    "byYou": "By you",
+    "newer": "Newer",
+    "older": "Older",
+    "pageOf": "Page {page} of {total}",
+    "result": {
+      "SUCCESS": "Done",
+      "REJECTED": "Rejected",
+      "PENDING_CONFIRMATION": "Awaiting confirmation",
+      "ERROR": "Failed"
+    }
+  },
   "OAuthConsent": {
     "title": "{client} wants to access your ExtraTracker data",
     "signedInAs": "Signed in as {email}",

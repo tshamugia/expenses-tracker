@@ -43,6 +43,7 @@ model User {
   mcpOAuthGrants  McpOAuthGrant[]
   mcpOAuthAuthorizationCodes McpOAuthAuthorizationCode[]
   incomeAccrualSkips IncomeAccrualSkip[]
+  auditLogs      AuditLog[]
   importBatches  ImportBatch[]
 }
 
@@ -84,6 +85,26 @@ model McpAccessToken {
 
   @@index([userId])
   @@index([grantId])
+}
+
+// Phase 5 safety layer: one row per write an MCP client (Claude) attempted,
+// shown to the user as the "Claude activity" log in Settings. Never holds a
+// secret: the token is referenced by id and the input is a redacted summary.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  actor      String   // "CLAUDE" (MCP tool call) | "USER" (in-app decision on a Claude proposal)
+  action     String   // MCP tool name, e.g. "add_transaction"
+  tokenId    String?  @db.Uuid // McpAccessToken that made the call (id only)
+  clientName String?  // token / connected-app name at the time of the call
+  payload    Json     // redacted, size-capped summary of the tool input
+  result     String   // SUCCESS | REJECTED | PENDING_CONFIRMATION | ERROR
+  message    String?  // short rejection / error reason
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 // OAuth 2.1 authorization server for the MCP endpoint (Claude.ai custom

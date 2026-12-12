@@ -103,6 +103,7 @@ describe('verifyToken', () => {
   const validRecord = {
     id: 'tok-1',
     userId: 'user-1',
+    name: 'Laptop',
     scopes: ['read'],
     revokedAt: null,
     expiresAt: null,
@@ -120,7 +121,7 @@ describe('verifyToken', () => {
 
     const principal = await verifyToken('ext_mcp_valid', NOW)
 
-    expect(principal).toEqual({ userId: 'user-1', scopes: ['read'], tokenId: 'tok-1' })
+    expect(principal).toEqual({ userId: 'user-1', scopes: ['read'], tokenId: 'tok-1', tokenName: 'Laptop' })
     expect(mockPrisma.mcpAccessToken.findUnique).toHaveBeenCalledWith({
       where: { tokenHash: hashToken('ext_mcp_valid', PEPPER) },
     })
