@@ -74,6 +74,12 @@ describe('sendMonthCloseReminders', () => {
     expect(mockPrisma.monthlyPlan.findMany).not.toHaveBeenCalled()
   })
 
+  it('opens on the same day as the close window (27 Sep in a 30-day month)', async () => {
+    mockPrisma.monthlyPlan.findMany.mockResolvedValue([{ userId: 'u1' }])
+    expect(await sendMonthCloseReminders(new Date(2026, 8, 26, 23, 59))).toBe(0)
+    expect(await sendMonthCloseReminders(new Date(2026, 8, 27))).toBe(1)
+  })
+
   it('reminds users with an open confirmed plan in the last days', async () => {
     const lastDay = new Date(2026, 8, 30) // daysLeft = 0
     mockPrisma.monthlyPlan.findMany.mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }])
@@ -84,11 +90,11 @@ describe('sendMonthCloseReminders', () => {
 })
 
 describe('autoCloseElapsedMonths', () => {
-  it('queries only CONFIRMED plans from months before the current one', async () => {
+  it('queries open (CONFIRMED or reopened DRAFT) plans from months before the current one', async () => {
     mockPrisma.monthlyPlan.findMany.mockResolvedValue([])
     await autoCloseElapsedMonths(NOW)
     expect(mockPrisma.monthlyPlan.findMany).toHaveBeenCalledWith({
-      where: { status: 'CONFIRMED', month: { lt: '2026-09' } },
+      where: { status: { in: ['CONFIRMED', 'DRAFT'] }, month: { lt: '2026-09' } },
       select: { id: true, userId: true, month: true },
     })
   })
@@ -105,7 +111,7 @@ describe('autoCloseElapsedMonths', () => {
 
     const count = await autoCloseElapsedMonths(NOW)
     expect(count).toBe(2)
-    expect(mockClosePlan).toHaveBeenCalledWith('u1', 'p1')
+    expect(mockClosePlan).toHaveBeenCalledWith('u1', 'p1', { conclusions: [] }, NOW)
     expect(mockNotifyClosed).toHaveBeenCalledTimes(2)
     expect(mockNotifyClosed).toHaveBeenCalledWith(
       'u1',

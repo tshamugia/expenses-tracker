@@ -8,6 +8,36 @@
 import { roundMoney } from '@/lib/services/amortization'
 import type { PlanConclusion } from '@/types/plan-types'
 
+/**
+ * Days before month end in which the month can be closed and the close
+ * reminder fires: the close window opens on day (daysInMonth − this) — e.g.
+ * 28 Dec — and stays open until the month is closed.
+ */
+export const CLOSE_REMINDER_WINDOW_DAYS = 3
+
+/** Start (local midnight) of the close window of a "YYYY-MM" month. */
+export function closeWindowStart(month: string): Date {
+  const [y, m] = month.split('-').map(Number)
+  const daysInMonth = new Date(y, m, 0).getDate()
+  return new Date(y, m - 1, daysInMonth - CLOSE_REMINDER_WINDOW_DAYS)
+}
+
+/**
+ * Whether a month may be closed at `now`: from its close window (the last
+ * days, when the reminder invites the close ritual) onwards. Closing earlier
+ * would freeze a verdict computed from a fraction of the month and stop the
+ * plan from being recalculated for the rest of it.
+ */
+export function canCloseMonth(month: string, now: Date): boolean {
+  return now >= closeWindowStart(month)
+}
+
+/** The close window start as a "YYYY-MM-DD" calendar date (for display). */
+export function closableFromDate(month: string): string {
+  const d = closeWindowStart(month)
+  return `${month}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export type CloseLine = {
   kind: string
   refId: string | null

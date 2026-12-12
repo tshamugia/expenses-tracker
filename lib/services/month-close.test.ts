@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { computeCompletionPct, deltaPct, proposeConclusions } from './month-close'
+import {
+  canCloseMonth,
+  closableFromDate,
+  closeWindowStart,
+  computeCompletionPct,
+  deltaPct,
+  proposeConclusions,
+} from './month-close'
 
 describe('computeCompletionPct', () => {
   it('is 100 when every intentional line is fully executed', () => {
@@ -61,5 +68,31 @@ describe('proposeConclusions', () => {
     expect(
       proposeConclusions([{ refId: null, label: 'Misc', planned: 100, actual: 300 }])
     ).toHaveLength(0)
+  })
+})
+
+describe('close window', () => {
+  it('opens CLOSE_REMINDER_WINDOW_DAYS before the last day', () => {
+    expect(closeWindowStart('2026-12')).toEqual(new Date(2026, 11, 28)) // 31 days
+    expect(closeWindowStart('2026-09')).toEqual(new Date(2026, 8, 27)) // 30 days
+    expect(closeWindowStart('2026-02')).toEqual(new Date(2026, 1, 25)) // 28 days
+    expect(closeWindowStart('2028-02')).toEqual(new Date(2028, 1, 26)) // leap year
+  })
+
+  it('formats the first closable day', () => {
+    expect(closableFromDate('2026-12')).toBe('2026-12-28')
+    expect(closableFromDate('2026-02')).toBe('2026-02-25')
+  })
+
+  it('refuses a close early in the month and allows it from the window on', () => {
+    expect(canCloseMonth('2026-12', new Date(2026, 11, 1))).toBe(false)
+    expect(canCloseMonth('2026-12', new Date(2026, 11, 27, 23, 59))).toBe(false)
+    expect(canCloseMonth('2026-12', new Date(2026, 11, 28))).toBe(true)
+    expect(canCloseMonth('2026-12', new Date(2026, 11, 31, 23, 59))).toBe(true)
+    expect(canCloseMonth('2026-12', new Date(2027, 0, 5))).toBe(true) // elapsed
+  })
+
+  it('never allows closing a future month', () => {
+    expect(canCloseMonth('2027-01', new Date(2026, 11, 30))).toBe(false)
   })
 })

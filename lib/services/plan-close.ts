@@ -12,7 +12,7 @@ import { endOfMonth } from 'date-fns'
 import prisma from '@/lib/db/prisma'
 import { roundMoney } from '@/lib/services/amortization'
 import { calcVerdict } from '@/lib/services/verdict'
-import { computeCompletionPct } from '@/lib/services/month-close'
+import { canCloseMonth, closableFromDate, computeCompletionPct } from '@/lib/services/month-close'
 import {
   actualForAllocation,
   buildCloseLines,
@@ -36,12 +36,14 @@ export type CloseResult =
 
 /**
  * Close one plan for a user (no auth). Returns the close preview data on
- * success, or an error string if the plan is missing / already closed.
+ * success, or an error string if the plan is missing / already closed, or its
+ * month has not reached the close window yet (see `canCloseMonth`).
  */
 export async function closePlanForUser(
   userId: string,
   planId: string,
-  decision: CloseDecision = { conclusions: [] }
+  decision: CloseDecision = { conclusions: [] },
+  now: Date = new Date()
 ): Promise<CloseResult> {
   const plan = await prisma.monthlyPlan.findFirst({
     where: { id: planId, userId },
@@ -50,6 +52,12 @@ export async function closePlanForUser(
   if (!plan) return { ok: false, error: 'Plan not found or access denied' }
   if (plan.status === 'CLOSED' || plan.close) {
     return { ok: false, error: 'This month is already closed' }
+  }
+  if (!canCloseMonth(plan.month, now)) {
+    return {
+      ok: false,
+      error: `This month can be closed from ${closableFromDate(plan.month)}`,
+    }
   }
 
   const serPlan = serializePlan(plan)

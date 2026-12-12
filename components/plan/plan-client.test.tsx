@@ -53,6 +53,8 @@ function makePlan(over: Partial<PlanView> = {}): PlanView {
     daysLeft: 30,
     windfall: null,
     setAside: makeSetAside(),
+    canClose: true,
+    closableFrom: '2026-09-27',
     defaultCurrency: 'GEL',
     ...over,
   }
@@ -120,9 +122,15 @@ describe('PlanClient (goal-driven)', () => {
     expect(screen.getByRole('link', { name: /Adjust goals/i })).toBeInTheDocument()
   })
 
-  it('offers the close-month action on an active plan', () => {
+  it('offers the close-month action on an active plan in its close window', () => {
     renderPlan(makePlan())
     expect(screen.getByRole('button', { name: 'Close month' })).toBeInTheDocument()
+  })
+
+  it('hides the close action early in the month and says when it opens', () => {
+    renderPlan(makePlan({ canClose: false, closableFrom: '2026-09-27' }))
+    expect(screen.queryByRole('button', { name: 'Close month' })).not.toBeInTheDocument()
+    expect(screen.getByText('You can close the month from the 27th')).toBeInTheDocument()
   })
 
   it('shows the windfall recommendation as read-only advice with deep-link CTAs', () => {

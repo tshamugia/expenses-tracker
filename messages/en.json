@@ -477,6 +477,7 @@
     "closeTitle": "Close the month",
     "closeDescription": "Compare plan vs actual, accept the takeaways, and get your verdict.",
     "closeButton": "Close month",
+    "closeAvailableFrom": "You can close the month from the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
     "closed": "Month closed",
     "closeFailed": "Couldn't close the month",
     "conclusionsTitle": "Takeaways for next month",

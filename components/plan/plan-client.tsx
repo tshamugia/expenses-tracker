@@ -279,9 +279,15 @@ export function PlanClient({ initialPlan }: PlanClientProps) {
             <Sparkles className="h-4 w-4" />
             {t('recalculate')}
           </Button>
-          <Button onClick={openClose} disabled={isPending} size="lg">
-            {t('closeButton')}
-          </Button>
+          {plan.canClose ? (
+            <Button onClick={openClose} disabled={isPending} size="lg">
+              {t('closeButton')}
+            </Button>
+          ) : (
+            <p className="self-center text-sm text-muted-foreground">
+              {t('closeAvailableFrom', { day: Number(plan.closableFrom.slice(8, 10)) })}
+            </p>
+          )}
         </div>
       )}
     </div>
