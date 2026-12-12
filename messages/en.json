@@ -657,5 +657,102 @@
   "MilestoneEmail": {
     "greeting": "Hi {name},",
     "greetingNoName": "Hi there,"
+  },
+  "Landing": {
+    "nav": {
+      "login": "Login",
+      "register": "Register"
+    },
+    "hero": {
+      "badge": "Welcome to Expense Tracker",
+      "titleStart": "Take Control of Your",
+      "titleHighlight": "Finances",
+      "subtitle": "Track your expenses, set budgets, and gain insights into your spending habits. Smart financial management made simple.",
+      "primaryCta": "Start Tracking Now",
+      "secondaryCta": "Learn More"
+    },
+    "features": {
+      "title": "Why Choose ExTracker?",
+      "subtitle": "Take control of your finances with powerful features designed to make expense management simple and stress-free.",
+      "scheduling": {
+        "title": "Smart Scheduling",
+        "description": "Set recurring expenses and automatic payment reminders."
+      },
+      "alerts": {
+        "title": "Payment Alerts",
+        "description": "Get notified before payments are due so you never miss one."
+      },
+      "tracking": {
+        "title": "Expense Tracking",
+        "description": "Track all your expenses in one place with detailed insights."
+      },
+      "management": {
+        "title": "Easy Management",
+        "description": "Manage payments with a beautiful, intuitive interface."
+      }
+    },
+    "pricing": {
+      "title": "Simple, Transparent Pricing",
+      "subtitle": "Choose the perfect plan for your needs. No hidden fees.",
+      "mostPopular": "Most Popular",
+      "cta": "Get Started",
+      "perMonth": "/month",
+      "starter": {
+        "name": "Starter",
+        "price": "Free",
+        "description": "Perfect for getting started",
+        "features": {
+          "f1": "Up to 10 expenses",
+          "f2": "Basic analytics",
+          "f3": "Manual payment tracking",
+          "f4": "Email support"
+        }
+      },
+      "pro": {
+        "name": "Pro",
+        "price": "$4.99",
+        "description": "Best for regular users",
+        "features": {
+          "f1": "Unlimited expenses",
+          "f2": "Advanced analytics",
+          "f3": "Recurring payments",
+          "f4": "Payment reminders",
+          "f5": "Category tracking",
+          "f6": "Priority support"
+        }
+      },
+      "business": {
+        "name": "Business",
+        "price": "$9.99",
+        "description": "For teams and businesses",
+        "features": {
+          "f1": "Everything in Pro",
+          "f2": "Multi-user collaboration",
+          "f3": "Custom reports",
+          "f4": "API access",
+          "f5": "Dedicated support",
+          "f6": "Advanced security"
+        }
+      }
+    },
+    "cta": {
+      "title": "Ready to Take Control of Your Finances?",
+      "subtitle": "Start using ExTracker today and never worry about missed payments again.",
+      "primary": "Get Started Free",
+      "secondary": "Learn More",
+      "note": "No credit card required"
+    },
+    "footer": {
+      "tagline": "Manage your expenses smartly with intelligent payment reminders.",
+      "product": "Product",
+      "account": "Account",
+      "features": "Features",
+      "pricing": "Pricing",
+      "signIn": "Sign in",
+      "createAccount": "Create account",
+      "forgotPassword": "Forgot password",
+      "rights": "© {year} ExTracker. All rights reserved.",
+      "madeWith": "Made with <heart></heart> by the ExTracker team"
+    }
   }
 }
