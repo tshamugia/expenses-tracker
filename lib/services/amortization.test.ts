@@ -5,6 +5,7 @@ import {
   calcAnnuityPayment,
   calcTermMonths,
   rankDebtsForExtra,
+  remainingPrincipalOf,
   roundMoney,
   simulateExtraMonthly,
   simulateLumpSum,
@@ -177,6 +178,41 @@ describe('summarizeSchedule', () => {
 
   it('returns null end date for an empty schedule', () => {
     expect(summarizeSchedule([]).endDate).toBeNull()
+  })
+})
+
+describe('remainingPrincipalOf', () => {
+  const schedule = buildSchedule({
+    principal: 10000,
+    annualRatePct: 18,
+    termMonths: 24,
+    firstPaymentDate: D(2026, 1, 15),
+  })
+  const withPaid = (paidCount: number) =>
+    schedule.map((row) => ({ ...row, paid: row.seq <= paidCount }))
+
+  it('is the full principal when nothing is paid', () => {
+    expect(remainingPrincipalOf(withPaid(0))).toBe(10000)
+  })
+
+  it('equals the balance after the last paid installment (issue #17)', () => {
+    const rows = withPaid(3)
+    const remaining = remainingPrincipalOf(rows)
+    expect(remaining).toBe(schedule[2].remainingPrincipal)
+    expect(remaining).toBeGreaterThan(8000)
+    // The final row's remainingPrincipal is always 0 — never the answer.
+    expect(schedule[23].remainingPrincipal).toBe(0)
+    expect(remaining).not.toBe(0)
+  })
+
+  it('does not depend on row order', () => {
+    const rows = withPaid(5)
+    expect(remainingPrincipalOf([...rows].reverse())).toBe(remainingPrincipalOf(rows))
+  })
+
+  it('is 0 when every installment is paid, and for an empty schedule', () => {
+    expect(remainingPrincipalOf(withPaid(24))).toBe(0)
+    expect(remainingPrincipalOf([])).toBe(0)
   })
 })
 

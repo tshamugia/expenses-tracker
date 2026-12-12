@@ -12,7 +12,7 @@ export default async function CategoriesPage() {
   const userId = await getAuthUserId()
 
   // Fetch categories from the server
-  const categories = await getUserCategories(userId)
+  const categories = await getUserCategories()
 
   return <CategoriesClient initialCategories={categories} userId={userId} />
 }

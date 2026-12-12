@@ -137,7 +137,8 @@ User Interaction → Client Component → Server Action → Prisma/Service → P
 - `auth.ts` - Auth.js 5 configuration with NextAuth
 - `auth.config.ts` - Auth providers (Google OAuth, Credentials) and route protection
 - `lib/db/prisma.ts` - Prisma Client singleton (always import from here)
-- `lib/actions/expense-actions.ts` - All expense CRUD operations and queries
+- `lib/actions/expense-actions.ts` - Session-bound expense Server Actions (user comes from `auth()`, never from arguments)
+- `lib/services/expense-service.ts` - userId-first expense logic shared by the actions and the MCP tools
 - `lib/actions/category-actions.ts` - Category management actions
 - `lib/actions/payment-card-actions.ts` - Payment card CRUD operations
 - `lib/actions/notification-actions.ts` - Notification management

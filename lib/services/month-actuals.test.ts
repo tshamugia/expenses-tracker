@@ -1,17 +1,30 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MonthActuals } from './month-actuals'
+import type { CurrencyRate } from '@/lib/services/currency'
+import type { CurrencyContext } from '@/lib/services/spend-status-service'
 import type { SerializedAllocation, SerializedPlan } from '@/types/plan-types'
 
 // month-actuals imports the prisma singleton at module load; mock it so the pure
-// builders below can be imported without a DB. gatherMonthActuals (the DB-backed
-// aggregator) is exercised via the plan-actions / plan-close integration tests.
-vi.mock('@/lib/db/prisma', () => ({ default: {} }))
+// builders can be imported without a DB, and so gatherMonthActuals (the DB-backed
+// aggregator) can be fed a fake ledger below. It is also exercised via the
+// plan-actions / plan-close integration tests.
+const { mockPrisma } = vi.hoisted(() => ({
+  mockPrisma: {
+    transaction: { findMany: vi.fn() },
+    category: { findMany: vi.fn() },
+    goalContribution: { findMany: vi.fn() },
+    debtScheduleItem: { findMany: vi.fn() },
+    debt: { findMany: vi.fn() },
+  },
+}))
+vi.mock('@/lib/db/prisma', () => ({ default: mockPrisma }))
 
 import {
   actualForAllocation,
   buildCloseLines,
   buildSetAside,
   computePlannedNetChange,
+  gatherMonthActuals,
 } from './month-actuals'
 
 function emptyActuals(overrides: Partial<MonthActuals> = {}): MonthActuals {
@@ -141,5 +154,82 @@ describe('buildSetAside', () => {
     expect(result.requiredSetAside).toBe(900)
     expect(result.feasible).toBe(false)
     expect(result.shortfall).toBe(400) // 900 − 500
+  })
+})
+
+function rate(code: string, value: number): CurrencyRate {
+  return {
+    code,
+    quantity: 1,
+    rateFormated: String(value),
+    diffFormated: '0',
+    rate: value,
+    name: code,
+    diff: 0,
+    date: '2026-09-01',
+    validFromDate: '2026-09-01',
+  }
+}
+
+describe('gatherMonthActuals — income currency conversion', () => {
+  const monthStart = new Date(2026, 8, 1)
+  const monthEnd = new Date(2026, 8, 30, 23, 59, 59)
+  // 1 USD = 2.7 GEL, 1 EUR = 3 GEL
+  const GEL_CTX: CurrencyContext = {
+    defaultCurrency: 'GEL',
+    usdRate: rate('USD', 2.7),
+    eurRate: rate('EUR', 3),
+  }
+
+  type TxArgs = { where: { type: string } }
+  function ledger(income: { amount: number; currency: string }[]) {
+    mockPrisma.transaction.findMany.mockImplementation(async (args: TxArgs) =>
+      args.where.type === 'INCOME' ? income : []
+    )
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockPrisma.transaction.findMany.mockResolvedValue([])
+    mockPrisma.category.findMany.mockResolvedValue([])
+    mockPrisma.goalContribution.findMany.mockResolvedValue([])
+    mockPrisma.debtScheduleItem.findMany.mockResolvedValue([])
+    mockPrisma.debt.findMany.mockResolvedValue([])
+  })
+
+  it('converts each income to the default currency before summing ($2,000 + 500₾ ≠ 2,500₾)', async () => {
+    ledger([
+      { amount: 2000, currency: 'USD' },
+      { amount: 500, currency: 'GEL' },
+    ])
+    const actuals = await gatherMonthActuals('user-1', monthStart, monthEnd, GEL_CTX)
+    // 2000 × 2.7 + 500 = 5900₾ (the raw _sum would have said 2500)
+    expect(actuals.incomeTotal).toBe(5900)
+  })
+
+  it('converts into a non-GEL default currency too', async () => {
+    ledger([
+      { amount: 1000, currency: 'USD' },
+      { amount: 540, currency: 'GEL' }, // 540 / 2.7 = $200
+      { amount: 90, currency: 'EUR' }, // 90 × 3 / 2.7 = $100
+    ])
+    const actuals = await gatherMonthActuals('user-1', monthStart, monthEnd, {
+      ...GEL_CTX,
+      defaultCurrency: 'USD',
+    })
+    expect(actuals.incomeTotal).toBe(1300)
+  })
+
+  it('reads income only from the month window and treats an empty month as 0', async () => {
+    ledger([])
+    const actuals = await gatherMonthActuals('user-1', monthStart, monthEnd, GEL_CTX)
+    expect(actuals.incomeTotal).toBe(0)
+    const incomeCall = mockPrisma.transaction.findMany.mock.calls.find(
+      ([args]) => (args as TxArgs).where.type === 'INCOME'
+    )
+    expect(incomeCall?.[0]).toMatchObject({
+      where: { userId: 'user-1', type: 'INCOME', date: { gte: monthStart, lte: monthEnd } },
+      select: { amount: true, currency: true },
+    })
   })
 })

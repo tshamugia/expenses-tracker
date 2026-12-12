@@ -6,7 +6,7 @@ const { mockPrisma, mockContext } = vi.hoisted(() => ({
     monthlyPlan: { findFirst: vi.fn(), update: vi.fn() },
     planAllocation: { update: vi.fn() },
     monthClose: { create: vi.fn() },
-    transaction: { findMany: vi.fn(), aggregate: vi.fn() },
+    transaction: { findMany: vi.fn() },
     category: { findMany: vi.fn() },
     goalContribution: { findMany: vi.fn() },
     debtScheduleItem: { findMany: vi.fn() },
@@ -26,7 +26,6 @@ const USER_ID = 'user-1'
 
 function emptyLedger() {
   mockPrisma.transaction.findMany.mockResolvedValue([])
-  mockPrisma.transaction.aggregate.mockResolvedValue({ _sum: { amount: null } })
   mockPrisma.category.findMany.mockResolvedValue([])
   mockPrisma.goalContribution.findMany.mockResolvedValue([])
   mockPrisma.debtScheduleItem.findMany.mockResolvedValue([])
@@ -100,6 +99,33 @@ describe('closePlanForUser', () => {
       (c) => c[0].data.status === 'CLOSED'
     )
     expect(statusUpd).toBeTruthy()
+  })
+
+  it('persists actualIncome converted to the default currency ($2,000 + 500₾ → 5,900₾)', async () => {
+    mockContext.mockResolvedValue({
+      defaultCurrency: 'GEL',
+      usdRate: { rate: 2.7 },
+      eurRate: { rate: 3 },
+    })
+    mockPrisma.monthlyPlan.findFirst.mockResolvedValue(makePlan())
+    mockPrisma.transaction.findMany.mockImplementation(
+      async (args?: { where?: { type?: string } }) =>
+        args?.where?.type === 'INCOME'
+          ? [
+              { amount: 2000, currency: 'USD' },
+              { amount: 500, currency: 'GEL' },
+            ]
+          : []
+    )
+
+    const result = await closePlanForUser(USER_ID, 'plan-1')
+
+    expect(result.ok).toBe(true)
+    const statusUpd = mockPrisma.monthlyPlan.update.mock.calls.find(
+      (c) => c[0].data.status === 'CLOSED'
+    )
+    // Raw _sum would have persisted 2500
+    expect(statusUpd?.[0].data.actualIncome).toBe(5900)
   })
 
   it('rejects a missing plan', async () => {

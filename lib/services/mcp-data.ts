@@ -9,12 +9,12 @@
 
 import prisma from '@/lib/db/prisma'
 import {
-  createExpense,
-  deleteExpense,
-  markExpensePaid,
-  updateExpense,
+  createExpenseForUser,
+  deleteExpenseForUser,
+  markExpensePaidForUser,
+  updateExpenseForUser,
   type UpdateExpenseInput,
-} from '@/lib/actions/expense-actions'
+} from '@/lib/services/expense-service'
 import { buildDashboardData, buildPlanView, computeStabilityProgress } from '@/lib/services/plan-view'
 import { buildDebtsOverview } from '@/lib/services/debt-overview'
 import { buildGoalsOverview } from '@/lib/services/goal-overview'
@@ -344,8 +344,7 @@ export async function mcpCreateExpense(
     })
     if (!card) return fail('Payment card not found or access denied')
   }
-  const result = await createExpense({
-    userId,
+  const result = await createExpenseForUser(userId, {
     title: input.title,
     amount: input.amount,
     currency: input.currency,
@@ -378,7 +377,7 @@ export async function mcpUpdateExpense(
     })
     if (!card) return fail('Payment card not found or access denied')
   }
-  const result = await updateExpense(expenseId, userId, input)
+  const result = await updateExpenseForUser(userId, expenseId, input)
   return fromExpenseResult(result, 'Failed to update expense')
 }
 
@@ -387,7 +386,7 @@ export async function mcpDeleteExpense(
   userId: string,
   expenseId: string
 ): Promise<McpWriteOutcome<{ id: string; deleted: true }>> {
-  const result = await deleteExpense(expenseId, userId)
+  const result = await deleteExpenseForUser(userId, expenseId)
   if (!result.success) return fail(result.error ?? 'Failed to delete expense')
   return ok({ id: expenseId, deleted: true })
 }
@@ -397,7 +396,7 @@ export async function mcpMarkExpensePaid(
   userId: string,
   expenseId: string
 ): Promise<McpWriteOutcome<McpExpenseItem>> {
-  const result = await markExpensePaid(expenseId, userId)
+  const result = await markExpensePaidForUser(userId, expenseId)
   return fromExpenseResult(result, 'Failed to mark expense as paid')
 }
 

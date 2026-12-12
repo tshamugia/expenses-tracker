@@ -34,10 +34,10 @@ const {
   mockGoals: vi.fn(),
   mockQuickAdd: vi.fn(),
   mockExpenseActions: {
-    createExpense: vi.fn(),
-    updateExpense: vi.fn(),
-    deleteExpense: vi.fn(),
-    markExpensePaid: vi.fn(),
+    createExpenseForUser: vi.fn(),
+    updateExpenseForUser: vi.fn(),
+    deleteExpenseForUser: vi.fn(),
+    markExpensePaidForUser: vi.fn(),
   },
   mockIncome: {
     buildIncomeOverview: vi.fn(),
@@ -99,7 +99,7 @@ vi.mock('@/lib/services/plan-view', () => ({
 vi.mock('@/lib/services/debt-overview', () => ({ buildDebtsOverview: mockDebts }))
 vi.mock('@/lib/services/goal-overview', () => ({ buildGoalsOverview: mockGoals }))
 vi.mock('@/lib/services/quick-add', () => ({ addExpenseTransaction: mockQuickAdd }))
-vi.mock('@/lib/actions/expense-actions', () => mockExpenseActions)
+vi.mock('@/lib/services/expense-service', () => mockExpenseActions)
 vi.mock('@/lib/services/income-service', () => mockIncome)
 vi.mock('@/lib/services/goal-service', () => mockGoalSvc)
 vi.mock('@/lib/services/category-service', () => mockCategorySvc)
@@ -352,13 +352,14 @@ describe('fixed bills (Expense) writes', () => {
   const created = expenseRow({ id: 'e1', title: 'Netflix', amount: 12.99, currency: 'USD', nextDueDate: new Date('2026-10-01T00:00:00Z'), payments: [{ paid: false, dueDate: new Date('2026-10-01T00:00:00Z') }] })
 
   it('mcpCreateExpense delegates to createExpense with the token user and returns a JSON-safe summary', async () => {
-    mockExpenseActions.createExpense.mockResolvedValue({ success: true, data: created })
+    mockExpenseActions.createExpenseForUser.mockResolvedValue({ success: true, data: created })
 
     const due = new Date('2026-10-01T00:00:00Z')
     const r = await mcpCreateExpense(USER, { title: 'Netflix', amount: 12.99, currency: 'USD', nextDueDate: due })
 
-    expect(mockExpenseActions.createExpense).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: USER, title: 'Netflix', amount: 12.99, currency: 'USD', nextDueDate: due, startDate: due })
+    expect(mockExpenseActions.createExpenseForUser).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ title: 'Netflix', amount: 12.99, currency: 'USD', nextDueDate: due, startDate: due })
     )
     expect(r).toEqual({
       ok: true,
@@ -367,7 +368,7 @@ describe('fixed bills (Expense) writes', () => {
   })
 
   it('mcpCreateExpense surfaces the action error', async () => {
-    mockExpenseActions.createExpense.mockResolvedValue({ success: false, error: 'boom' })
+    mockExpenseActions.createExpenseForUser.mockResolvedValue({ success: false, error: 'boom' })
     expect(await mcpCreateExpense(USER, { title: 'x', amount: 1, currency: 'GEL' })).toEqual({ ok: false, error: 'boom' })
   })
 
@@ -383,27 +384,27 @@ describe('fixed bills (Expense) writes', () => {
       error: 'Payment card not found or access denied',
     })
     expect(mockPrisma.paymentCard.findFirst).toHaveBeenCalledWith({ where: { id: 'foreign', userId: USER }, select: { id: true } })
-    expect(mockExpenseActions.createExpense).not.toHaveBeenCalled()
-    expect(mockExpenseActions.updateExpense).not.toHaveBeenCalled()
+    expect(mockExpenseActions.createExpenseForUser).not.toHaveBeenCalled()
+    expect(mockExpenseActions.updateExpenseForUser).not.toHaveBeenCalled()
   })
 
   it('mcpUpdateExpense validates the amount and passes the user to updateExpense', async () => {
     expect(await mcpUpdateExpense(USER, 'e1', { amount: 0 })).toEqual({ ok: false, error: 'Amount must be greater than zero' })
 
-    mockExpenseActions.updateExpense.mockResolvedValue({ success: true, data: created })
+    mockExpenseActions.updateExpenseForUser.mockResolvedValue({ success: true, data: created })
     const r = await mcpUpdateExpense(USER, 'e1', { title: 'Netflix' })
-    expect(mockExpenseActions.updateExpense).toHaveBeenCalledWith('e1', USER, { title: 'Netflix', nextDueDate: undefined })
+    expect(mockExpenseActions.updateExpenseForUser).toHaveBeenCalledWith(USER, 'e1', { title: 'Netflix', nextDueDate: undefined })
     expect(r.ok).toBe(true)
   })
 
   it('mcpDeleteExpense / mcpMarkExpensePaid delegate with the user and map results', async () => {
-    mockExpenseActions.deleteExpense.mockResolvedValue({ success: true })
+    mockExpenseActions.deleteExpenseForUser.mockResolvedValue({ success: true })
     expect(await mcpDeleteExpense(USER, 'e1')).toEqual({ ok: true, data: { id: 'e1', deleted: true } })
-    expect(mockExpenseActions.deleteExpense).toHaveBeenCalledWith('e1', USER)
+    expect(mockExpenseActions.deleteExpenseForUser).toHaveBeenCalledWith(USER, 'e1')
 
-    mockExpenseActions.markExpensePaid.mockResolvedValue({ success: false, error: 'No unpaid payment found' })
+    mockExpenseActions.markExpensePaidForUser.mockResolvedValue({ success: false, error: 'No unpaid payment found' })
     expect(await mcpMarkExpensePaid(USER, 'e1')).toEqual({ ok: false, error: 'No unpaid payment found' })
-    expect(mockExpenseActions.markExpensePaid).toHaveBeenCalledWith('e1', USER)
+    expect(mockExpenseActions.markExpensePaidForUser).toHaveBeenCalledWith(USER, 'e1')
   })
 })
 

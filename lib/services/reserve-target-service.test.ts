@@ -56,6 +56,52 @@ describe('computeMandatoryMonthly', () => {
     const { mandatoryMonthly } = await computeMandatoryMonthly(USER_ID)
     expect(mandatoryMonthly).toBe(2100) // 1200 fixed + 900 avg
   })
+
+  it('does not count a recurring bill twice via its paid transactions (issue #24)', async () => {
+    mockPrisma.expense.findMany.mockResolvedValue([
+      { id: 'exp-rent', amount: 1000, currency: 'GEL', recurrenceRule: 'RRULE:FREQ=MONTHLY;INTERVAL=1' },
+    ])
+    mockPrisma.category.findMany.mockResolvedValue([{ id: 'cat-rent' }])
+    // Three paid rent instalments mirrored into the ledger by markPaid
+    mockPrisma.transaction.findMany.mockResolvedValue([
+      { amount: 1000, currency: 'GEL', expenseId: 'exp-rent' },
+      { amount: 1000, currency: 'GEL', expenseId: 'exp-rent' },
+      { amount: 1000, currency: 'GEL', expenseId: 'exp-rent' },
+    ])
+
+    const { mandatoryMonthly } = await computeMandatoryMonthly(USER_ID)
+    expect(mandatoryMonthly).toBe(1000) // was 2000 before the fix
+  })
+
+  it('keeps unlinked FIXED spend and spend linked to a non-recurring expense in the average', async () => {
+    mockPrisma.expense.findMany.mockResolvedValue([
+      { id: 'exp-rent', amount: 1000, currency: 'GEL', recurrenceRule: 'RRULE:FREQ=MONTHLY;INTERVAL=1' },
+    ])
+    mockPrisma.category.findMany.mockResolvedValue([{ id: 'cat-fixed' }])
+    mockPrisma.transaction.findMany.mockResolvedValue([
+      { amount: 1000, currency: 'GEL', expenseId: 'exp-rent' }, // excluded
+      { amount: 150, currency: 'GEL', expenseId: null }, // manual entry
+      { amount: 150, currency: 'GEL', expenseId: 'exp-one-off' }, // not a recurring bill
+    ])
+
+    const { mandatoryMonthly } = await computeMandatoryMonthly(USER_ID)
+    expect(mandatoryMonthly).toBe(1100) // 1000 rent + 300/3
+  })
+
+  it('normalises recurring bills to a monthly amount by cadence', async () => {
+    mockPrisma.expense.findMany.mockResolvedValue([
+      { id: 'exp-ins', amount: 1200, currency: 'GEL', recurrenceRule: 'RRULE:FREQ=YEARLY;INTERVAL=1' },
+      { id: 'exp-tax', amount: 300, currency: 'GEL', recurrenceRule: 'RRULE:FREQ=MONTHLY;INTERVAL=3' },
+      { id: 'exp-gym', amount: 30, currency: 'GEL', recurrenceRule: 'RRULE:FREQ=WEEKLY;INTERVAL=1' },
+      { id: 'exp-net', amount: 50, currency: 'GEL', recurrenceRule: null },
+    ])
+
+    const { mandatoryMonthly } = await computeMandatoryMonthly(USER_ID)
+    // 100 (yearly) + 100 (quarterly) + 130 (weekly 30 × 52/12) + 50 (no rule → monthly)
+    expect(mandatoryMonthly).toBe(380)
+    // No FIXED categories → the transaction query is skipped
+    expect(mockPrisma.transaction.findMany).not.toHaveBeenCalled()
+  })
 })
 
 describe('recalcReserveTargetForUser', () => {

@@ -36,3 +36,7 @@ export const RATE_LIMIT_LOGIN = { limit: 10, windowMs: 15 * 60 * 1000 } // 10 / 
 export const RATE_LIMIT_SIGNUP = { limit: 5, windowMs: 60 * 60 * 1000 } // 5 / hour
 export const RATE_LIMIT_RESET = { limit: 3, windowMs: 60 * 60 * 1000 } // 3 / hour
 export const RATE_LIMIT_VERIFY = { limit: 10, windowMs: 15 * 60 * 1000 } // 10 / 15 min
+// Wrong-code attempts per email before outstanding reset codes are invalidated
+export const RESET_CODE_MAX_ATTEMPTS = 5
+// Password change attempts per signed-in user
+export const RATE_LIMIT_CHANGE_PASSWORD = { limit: 5, windowMs: 15 * 60 * 1000 } // 5 / 15 min
