@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
-import { Mail, Bell, Loader2 } from 'lucide-react'
+import { Mail, Bell, Clock, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { updateUserSettings } from '@/lib/actions/settings-actions'
 import { subscribeToPush, unsubscribeFromPush } from '@/lib/actions/push-actions'
 import { urlBase64ToUint8Array, serializeSubscription } from '@/lib/utils/push-helpers'
+import { NOTIFY_BEFORE_DAYS_OPTIONS } from '@/lib/utils/settings-validation'
 import type { UserSettings } from '@/types/settings-types'
 
 interface NotificationSettingsProps {
@@ -17,9 +19,18 @@ interface NotificationSettingsProps {
 }
 
 export function NotificationSettings({ settings }: NotificationSettingsProps) {
+  const t = useTranslations('NotificationSettings')
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
   const [emailEnabled, setEmailEnabled] = useState(settings.emailEnabled)
+
+  // Reminder lead time (days before the due date)
+  const [notifyBeforeDays, setNotifyBeforeDays] = useState(settings.notifyBeforeDays)
+  const [isLeadTimeLoading, setIsLeadTimeLoading] = useState(false)
+  // Keep a stored value outside the offered range selectable instead of hiding it
+  const leadTimeOptions = NOTIFY_BEFORE_DAYS_OPTIONS.includes(settings.notifyBeforeDays)
+    ? NOTIFY_BEFORE_DAYS_OPTIONS
+    : [...NOTIFY_BEFORE_DAYS_OPTIONS, settings.notifyBeforeDays]
 
   // Push notification state
   const [pushSupported, setPushSupported] = useState(false)
@@ -45,24 +56,44 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
       })
 
       if (result.success) {
-        toast.success(
-          enabled
-            ? 'Email notifications enabled'
-            : 'Email notifications disabled'
-        )
+        toast.success(enabled ? t('emailEnabled') : t('emailDisabled'))
         router.refresh()
       } else {
-        toast.error(result.error)
+        toast.error(t('updateFailed'))
         // Revert on error
         setEmailEnabled(!enabled)
       }
     } catch (error) {
-      toast.error('Failed to update notification settings')
+      toast.error(t('updateFailed'))
       console.error('Notification settings error:', error)
       // Revert on error
       setEmailEnabled(!enabled)
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const handleLeadTimeChange = async (days: number) => {
+    const previous = notifyBeforeDays
+    setIsLeadTimeLoading(true)
+    setNotifyBeforeDays(days)
+
+    try {
+      const result = await updateUserSettings({ notifyBeforeDays: days })
+
+      if (result.success) {
+        toast.success(t('leadTimeSaved', { days }))
+        router.refresh()
+      } else {
+        toast.error(t('updateFailed'))
+        setNotifyBeforeDays(previous)
+      }
+    } catch (error) {
+      toast.error(t('updateFailed'))
+      console.error('Reminder lead time error:', error)
+      setNotifyBeforeDays(previous)
+    } finally {
+      setIsLeadTimeLoading(false)
     }
   }
 
@@ -76,9 +107,7 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
       }
     } catch (error) {
       console.error('Push settings error:', error)
-      toast.error(
-        error instanceof Error ? error.message : 'Failed to update push notifications'
-      )
+      toast.error(error instanceof Error ? error.message : t('pushUpdateFailed'))
       setPushEnabled(!enabled)
     } finally {
       setIsPushLoading(false)
@@ -88,12 +117,12 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
   const enablePush = async () => {
     const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
     if (!vapidKey) {
-      throw new Error('Push notifications are not configured on the server')
+      throw new Error(t('pushNotConfigured'))
     }
 
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') {
-      throw new Error('Notification permission was denied')
+      throw new Error(t('pushPermissionDenied'))
     }
 
     const registration = await navigator.serviceWorker.ready
@@ -107,11 +136,11 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
 
     const result = await subscribeToPush(serializeSubscription(subscription))
     if (!result.success) {
-      throw new Error(result.error)
+      throw new Error(t('pushUpdateFailed'))
     }
 
     setPushEnabled(true)
-    toast.success('Push notifications enabled')
+    toast.success(t('pushEnabled'))
     router.refresh()
   }
 
@@ -128,7 +157,7 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
     }
 
     setPushEnabled(false)
-    toast.success('Push notifications disabled')
+    toast.success(t('pushDisabled'))
     router.refresh()
   }
 
@@ -137,22 +166,51 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Mail className="h-5 w-5" />
-            Email Notifications
+            <Clock className="h-5 w-5" />
+            {t('leadTimeTitle')}
           </CardTitle>
-          <CardDescription>
-            Manage your email notification preferences
-          </CardDescription>
+          <CardDescription>{t('leadTimeDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between space-x-4">
+            <Label htmlFor="notify-before-days" className="text-base">
+              {t('leadTimeLabel')}
+            </Label>
+            <div className="flex items-center gap-2">
+              {isLeadTimeLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+              <select
+                id="notify-before-days"
+                value={notifyBeforeDays}
+                onChange={(e) => handleLeadTimeChange(Number(e.target.value))}
+                disabled={isLeadTimeLoading}
+                className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {leadTimeOptions.map((days) => (
+                  <option key={days} value={days}>
+                    {t('leadTimeOption', { days })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Mail className="h-5 w-5" />
+            {t('emailTitle')}
+          </CardTitle>
+          <CardDescription>{t('emailDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="flex items-center justify-between space-x-4">
             <div className="flex-1 space-y-1">
               <Label htmlFor="email-notifications" className="text-base">
-                Enable Email Notifications
+                {t('emailLabel')}
               </Label>
-              <p className="text-sm text-muted-foreground">
-                Receive email reminders for upcoming payments and expenses
-              </p>
+              <p className="text-sm text-muted-foreground">{t('emailHint')}</p>
             </div>
             <div className="flex items-center gap-2">
               {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -167,25 +225,23 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
 
           {emailEnabled && (
             <div className="rounded-lg bg-muted p-4">
-              <p className="text-sm font-medium mb-2">
-                You will receive notifications for:
-              </p>
+              <p className="text-sm font-medium mb-2">{t('youWillReceive')}</p>
               <ul className="text-sm text-muted-foreground space-y-1">
                 <li className="flex items-center gap-2">
                   <span className="text-primary">•</span>
-                  Upcoming payment due dates
+                  {t('itemUpcoming')}
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="text-primary">•</span>
-                  Overdue expenses
+                  {t('itemOverdue')}
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="text-primary">•</span>
-                  Recurring payment reminders
+                  {t('itemRecurring')}
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="text-primary">•</span>
-                  Monthly expense summaries
+                  {t('itemMonthly')}
                 </li>
               </ul>
             </div>
@@ -197,22 +253,18 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />
-            Push Notifications
+            {t('pushTitle')}
           </CardTitle>
-          <CardDescription>
-            Get payment reminders pushed to this device, even when the app is closed
-          </CardDescription>
+          <CardDescription>{t('pushDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="flex items-center justify-between space-x-4">
             <div className="flex-1 space-y-1">
               <Label htmlFor="push-notifications" className="text-base">
-                Enable Push Notifications
+                {t('pushLabel')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                {pushSupported
-                  ? 'Allow ExtraTracker to send push notifications to this browser'
-                  : 'This browser does not support push notifications'}
+                {pushSupported ? t('pushHintSupported') : t('pushHintUnsupported')}
               </p>
             </div>
             <div className="flex items-center gap-2">
