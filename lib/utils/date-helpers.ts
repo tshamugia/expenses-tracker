@@ -3,6 +3,9 @@
  * Following Next.js and Prisma best practices
  */
 
+import { format, type Locale as DateFnsLocale } from 'date-fns'
+import { enUS } from 'date-fns/locale/en-US'
+
 /**
  * A date as a `YYYY-MM-DD` value for an `<input type="date">`, using the local
  * calendar day. Unlike `toISOString().slice(0, 10)` (the UTC day), this does
@@ -43,15 +46,13 @@ export function isDueSoon(date: Date | null, thresholdDays: number = 3): boolean
 }
 
 /**
- * Format date for display (e.g., "Jan 15, 2024")
+ * Format date for display (e.g., "Jan 15, 2024"). Pass the date-fns locale of
+ * the active language (`useDateFnsLocale()`) for localized month names;
+ * defaults to English.
  */
-export function formatExpenseDate(date: Date | null): string {
+export function formatExpenseDate(date: Date | null, locale: DateFnsLocale = enUS): string {
   if (!date) return 'No date'
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(date))
+  return format(new Date(date), 'PP', { locale })
 }
 
 /**

@@ -215,15 +215,16 @@ ExtraTracker works on any platform supporting Next.js:
 
 ### Scheduled Notifications
 
-Set up a daily cron job to call:
+Set up a scheduler to call (hourly recommended, at least daily):
 ```
 GET/POST /api/cron/send-notifications
 ```
 
-**Schedule:** `0 9 * * *` (9:00 AM daily)
 **Auth:** Add `Authorization: Bearer YOUR_CRON_SECRET` header in production
 
-Options: Vercel Cron, GitHub Actions, cron-job.org, or any cron service.
+Each job runs at most once per day or month and catches up after a missed call,
+so hourly calls are safe. Setup on Railway or an external scheduler, and the
+list of jobs: [docs/cron.md](docs/cron.md).
 
 ---
 

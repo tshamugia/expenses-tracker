@@ -3,42 +3,48 @@
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { Heart } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import {
+  FEATURES_ID,
+  FORGOT_PASSWORD_HREF,
+  PRICING_ID,
+  SIGN_IN_HREF,
+  SIGN_UP_HREF,
+} from '@/components/landing/links';
 
-export function Footer() {
+interface FooterProps {
+  /** Pricing link is shown only when the pricing section is (BILLING_ENABLED). */
+  billingEnabled: boolean;
+}
+
+export function Footer({ billingEnabled }: FooterProps) {
+  const t = useTranslations('Landing.footer');
   const currentYear = new Date().getFullYear();
 
-  const footerLinks = {
-    Product: [
-      { label: 'Features', href: '/#features' },
-      { label: 'Pricing', href: '/#pricing' },
-      { label: 'Security', href: '#' },
-      { label: 'Blog', href: '#' },
-    ],
-    Company: [
-      { label: 'About', href: '#' },
-      { label: 'Contact', href: '#' },
-      { label: 'Careers', href: '#' },
-      { label: 'Press', href: '#' },
-    ],
-    Legal: [
-      { label: 'Privacy', href: '#' },
-      { label: 'Terms', href: '#' },
-      { label: 'Cookie Policy', href: '#' },
-      { label: 'GDPR', href: '#' },
-    ],
-    Social: [
-      { label: 'Twitter', href: '#' },
-      { label: 'GitHub', href: '#' },
-      { label: 'LinkedIn', href: '#' },
-      { label: 'Discord', href: '#' },
-    ],
-  };
+  // Only links to pages that exist; no placeholder `#` links.
+  const footerLinks = [
+    {
+      title: t('product'),
+      links: [
+        { label: t('features'), href: `/#${FEATURES_ID}` },
+        ...(billingEnabled ? [{ label: t('pricing'), href: `/#${PRICING_ID}` }] : []),
+      ],
+    },
+    {
+      title: t('account'),
+      links: [
+        { label: t('signIn'), href: SIGN_IN_HREF },
+        { label: t('createAccount'), href: SIGN_UP_HREF },
+        { label: t('forgotPassword'), href: FORGOT_PASSWORD_HREF },
+      ],
+    },
+  ];
 
   return (
     <footer className="bg-slate-900 text-slate-300">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <motion.div
-          className="grid grid-cols-1 md:grid-cols-5 gap-8 mb-8"
+          className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8"
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}
           transition={{ duration: 0.8 }}
@@ -52,18 +58,16 @@ export function Footer() {
                 ExTracker
               </div>
             </Link>
-            <p className="text-sm text-slate-400">
-              Manage your expenses smartly with intelligent payment reminders.
-            </p>
+            <p className="text-sm text-slate-400">{t('tagline')}</p>
           </div>
 
           {/* Links Columns */}
-          {Object.entries(footerLinks).map(([category, links]) => (
-            <div key={category}>
-              <h3 className="font-semibold text-white mb-4">{category}</h3>
+          {footerLinks.map((column) => (
+            <div key={column.title}>
+              <h3 className="font-semibold text-white mb-4">{column.title}</h3>
               <ul className="space-y-2">
-                {links.map((link) => (
-                  <li key={link.label}>
+                {column.links.map((link) => (
+                  <li key={link.href}>
                     <Link
                       href={link.href}
                       className="text-sm hover:text-white transition-colors"
@@ -88,13 +92,12 @@ export function Footer() {
           transition={{ duration: 0.8, delay: 0.2 }}
           viewport={{ once: true }}
         >
-          <p className="text-sm text-slate-400">
-            © {currentYear} ExTracker. All rights reserved.
-          </p>
+          <p className="text-sm text-slate-400">{t('rights', { year: String(currentYear) })}</p>
 
           <div className="flex items-center gap-1 text-sm text-slate-400">
-            Made with <Heart className="h-4 w-4 text-red-500 fill-red-500" /> by the
-            ExTracker team
+            {t.rich('madeWith', {
+              heart: () => <Heart className="h-4 w-4 text-red-500 fill-red-500" />,
+            })}
           </div>
         </motion.div>
       </div>
