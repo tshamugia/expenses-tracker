@@ -601,7 +601,7 @@
     "readTitle": "Read your finances",
     "readDescription": "Dashboard, monthly plan, expenses, transactions, categories, debts and goals.",
     "writeTitle": "Add expenses and transactions",
-    "writeDescription": "Create new expenses and ledger entries on your behalf. Turn off to keep the connection read-only.",
+    "writeDescription": "Create new expenses and ledger entries on your behalf. Off by default; turn on only if you want this app to make changes.",
     "revokeHint": "You can disconnect the app at any time in Settings → MCP access.",
     "deny": "Deny",
     "approve": "Approve",

@@ -8,6 +8,10 @@
 import { endOfMonth, startOfMonth, subMonths } from 'date-fns'
 import prisma from '@/lib/db/prisma'
 import {
+  excludeTransactionIds,
+  findGoalWithdrawalTransactionIds,
+} from '@/lib/services/goal-withdrawals'
+import {
   forecastNextMonthIncome,
   type IncomeForecast,
 } from '@/lib/services/income-forecast'
@@ -40,10 +44,14 @@ export async function computeIncomeForecastForUser(
 
   const windowStart = startOfMonth(subMonths(now, FORECAST_HISTORY_MONTHS))
   const currentMonthStart = startOfMonth(now)
+  // A goal/reserve withdrawal is ledgered as INCOME with no source, which would
+  // otherwise read as variable income and inflate the forecast (issue #20).
+  const goalWithdrawalTxIds = await findGoalWithdrawalTransactionIds(userId)
   const variableWhere = {
     userId,
     type: 'INCOME' as const,
     OR: [{ incomeSourceId: null }, { incomeSource: { type: 'VARIABLE' as const } }],
+    ...excludeTransactionIds(goalWithdrawalTxIds),
   }
 
   const [sources, variableTxs, olderCount] = await Promise.all([

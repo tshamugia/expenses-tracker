@@ -6,6 +6,7 @@ import prisma from '@/lib/db/prisma'
 import { sendPasswordResetEmail } from '@/lib/services/email'
 import { validatePassword } from '@/lib/utils/password-validation'
 import { checkRateLimit, getClientIp } from '@/lib/utils/rate-limit'
+import { normalizeEmailKey } from '@/lib/utils/rate-limit-keys'
 import { generateSixDigitCode, hashCode } from '@/lib/utils/token'
 import { applyPasswordChange } from '@/lib/services/account-security'
 import { reissueSessionAfterPasswordChange } from '@/lib/auth/reissue-session'
@@ -22,10 +23,6 @@ export type ActionResult<T = void> =
 
 const TOO_MANY_ATTEMPTS = 'Too many attempts. Please try again later.'
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase()
-}
-
 /**
  * Counts every code check for an email (from any IP). Once the budget is
  * spent, all outstanding reset codes for that email are invalidated, so a
@@ -33,7 +30,7 @@ function normalizeEmail(email: string): string {
  */
 async function consumeResetCodeAttempt(email: string): Promise<boolean> {
   const rate = checkRateLimit(
-    `reset-code:${normalizeEmail(email)}`,
+    `reset-code:${normalizeEmailKey(email)}`,
     RESET_CODE_MAX_ATTEMPTS,
     PASSWORD_RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000
   )
@@ -55,7 +52,7 @@ export async function requestPasswordReset(
     // Rate limit reset requests per IP + email
     const ip = await getClientIp()
     const rate = checkRateLimit(
-      `reset-request:${ip}:${email}`,
+      `reset-request:${ip}:${normalizeEmailKey(email)}`,
       RATE_LIMIT_RESET.limit,
       RATE_LIMIT_RESET.windowMs
     )
@@ -143,7 +140,7 @@ export async function verifyResetCode(
     // Rate limit code verification per IP + email
     const ip = await getClientIp()
     const rate = checkRateLimit(
-      `reset-verify:${ip}:${email}`,
+      `reset-verify:${ip}:${normalizeEmailKey(email)}`,
       RATE_LIMIT_RESET.limit,
       RATE_LIMIT_RESET.windowMs
     )

@@ -16,6 +16,9 @@ const { mockAuth, mockPrisma, mockContext, mockAccrue, mockRegeneratePlan } = vi
       findMany: vi.fn(),
       count: vi.fn(),
     },
+    goalContribution: {
+      findMany: vi.fn(),
+    },
   },
   mockContext: vi.fn(),
 }))
@@ -62,6 +65,7 @@ beforeEach(() => {
   mockContext.mockResolvedValue({ defaultCurrency: 'GEL', usdRate: null, eurRate: null })
   mockAccrue.mockResolvedValue(0)
   mockRegeneratePlan.mockResolvedValue(true)
+  mockPrisma.goalContribution.findMany.mockResolvedValue([]) // no goal withdrawals
 })
 
 describe('createIncomeSource', () => {
@@ -195,6 +199,34 @@ describe('recordIncome', () => {
     expect(result.data?.monthTotal).toBe(4400)
   })
 
+  it('leaves goal withdrawals out of the returned month total (issue #20)', async () => {
+    mockPrisma.incomeSource.findFirst.mockResolvedValue(makeSource({ id: 'src-2', type: 'VARIABLE' }))
+    mockPrisma.transaction.create.mockResolvedValue({
+      id: 'tx-1',
+      userId: USER_ID,
+      type: 'INCOME',
+      amount: 900,
+      currency: 'GEL',
+      date: new Date('2026-08-20'),
+      incomeSourceId: 'src-2',
+    })
+    // tx-wd mirrors a 300 goal withdrawal into the ledger as INCOME
+    mockPrisma.goalContribution.findMany.mockResolvedValue([{ transactionId: 'tx-wd', amount: -300 }])
+    const monthIncome = [
+      { id: 'tx-1', amount: 900, currency: 'GEL' },
+      { id: 'tx-wd', amount: 300, currency: 'GEL' },
+    ]
+    mockPrisma.transaction.findMany.mockImplementation(
+      async ({ where }: { where: { id?: { notIn: string[] } } }) =>
+        monthIncome.filter((t) => !(where.id?.notIn ?? []).includes(t.id))
+    )
+
+    const result = await recordIncome({ amount: 900, incomeSourceId: 'src-2' })
+
+    expect(result.success).toBe(true)
+    expect(result.data?.monthTotal).toBe(900)
+  })
+
   it("rejects a source belonging to someone else", async () => {
     mockPrisma.incomeSource.findFirst.mockResolvedValue(null)
 
@@ -235,6 +267,38 @@ describe('getIncomeOverview', () => {
     })
     expect(result.data?.monthTotal).toBe(0)
     expect(result.data?.sources).toHaveLength(1)
+  })
+
+  it('leaves goal withdrawals out of the month income facts (issue #20)', async () => {
+    mockPrisma.incomeSource.findMany.mockResolvedValue([])
+    // tx-wd mirrors a 300 goal withdrawal into the ledger as INCOME
+    mockPrisma.goalContribution.findMany.mockResolvedValue([{ transactionId: 'tx-wd', amount: -300 }])
+    const incomeRow = (id: string, amount: number, incomeSourceId: string | null) => ({
+      id,
+      type: 'INCOME',
+      amount,
+      currency: 'GEL',
+      date: new Date(),
+      categoryId: null,
+      incomeSourceId,
+      incomeSource: incomeSourceId ? { name: 'Freelance' } : null,
+      expenseId: null,
+      description: null,
+      entrySource: 'MANUAL',
+    })
+    const monthIncome = [incomeRow('tx-fl', 1200, 'src-v'), incomeRow('tx-wd', 300, null)]
+    mockPrisma.transaction.findMany
+      .mockImplementationOnce(async ({ where }: { where: { id?: { notIn: string[] } } }) =>
+        monthIncome.filter((t) => !(where.id?.notIn ?? []).includes(t.id))
+      ) // current-month income facts
+      .mockResolvedValueOnce([]) // variable history window
+    mockPrisma.transaction.count.mockResolvedValue(0)
+
+    const result = await getIncomeOverview()
+
+    expect(result.success).toBe(true)
+    expect(result.data?.monthTotal).toBe(1200)
+    expect(result.data?.monthTransactions.map((t) => t.id)).toEqual(['tx-fl'])
   })
 
   it('accrues due stable income before building the overview', async () => {
