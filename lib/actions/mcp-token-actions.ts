@@ -9,6 +9,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
+import { actionFailure } from '@/i18n/action-messages'
 import { issueToken, normalizeScopes } from '@/lib/services/mcp-auth'
 import type { ActionResult } from '@/types/settings-types'
 import type {
@@ -39,7 +40,7 @@ const listSelect = {
 export async function listMcpTokens(): Promise<ActionResult<McpTokenListItem[]>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
 
     const tokens = await prisma.mcpAccessToken.findMany({
       where: { userId: session.user.id, revokedAt: null, grantId: null },
@@ -49,7 +50,7 @@ export async function listMcpTokens(): Promise<ActionResult<McpTokenListItem[]>>
     return { success: true, data: tokens }
   } catch (error) {
     console.error('Error in listMcpTokens:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to load tokens' }
+    return await actionFailure('tokensLoadFailed')
   }
 }
 
@@ -57,27 +58,27 @@ export async function listMcpTokens(): Promise<ActionResult<McpTokenListItem[]>>
 export async function createMcpToken(input: CreateMcpTokenInput): Promise<ActionResult<CreatedMcpToken>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
     const userId = session.user.id
 
     const name = input.name?.trim() ?? ''
-    if (!name) return { success: false, error: 'Token name is required' }
+    if (!name) return await actionFailure('tokenNameRequired')
     if (name.length > MAX_NAME_LENGTH) {
-      return { success: false, error: `Token name must be at most ${MAX_NAME_LENGTH} characters` }
+      return await actionFailure('tokenNameTooLong', { max: MAX_NAME_LENGTH })
     }
 
     let expiresAt: Date | null = null
     if (input.expiresInDays !== undefined && input.expiresInDays !== null) {
       const days = input.expiresInDays
       if (!Number.isInteger(days) || days < 1 || days > MAX_EXPIRY_DAYS) {
-        return { success: false, error: `Expiry must be between 1 and ${MAX_EXPIRY_DAYS} days` }
+        return await actionFailure('tokenExpiryRange', { max: MAX_EXPIRY_DAYS })
       }
       expiresAt = new Date(Date.now() + days * DAY_MS)
     }
 
     const activeCount = await prisma.mcpAccessToken.count({ where: { userId, revokedAt: null, grantId: null } })
     if (activeCount >= MAX_ACTIVE_TOKENS) {
-      return { success: false, error: `You can have at most ${MAX_ACTIVE_TOKENS} active tokens` }
+      return await actionFailure('tokenLimitReached', { max: MAX_ACTIVE_TOKENS })
     }
 
     const issued = await issueToken(userId, name, normalizeScopes(input.scopes ?? []), expiresAt)
@@ -90,7 +91,7 @@ export async function createMcpToken(input: CreateMcpTokenInput): Promise<Action
     return { success: true, data: { token: issued.raw, item } }
   } catch (error) {
     console.error('Error in createMcpToken:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create token' }
+    return await actionFailure('tokenCreateFailed')
   }
 }
 
@@ -98,13 +99,13 @@ export async function createMcpToken(input: CreateMcpTokenInput): Promise<Action
 export async function revokeMcpToken(id: string): Promise<ActionResult<void>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
 
     const token = await prisma.mcpAccessToken.findFirst({
       where: { id, userId: session.user.id },
       select: { id: true, revokedAt: true },
     })
-    if (!token) return { success: false, error: 'Token not found or access denied' }
+    if (!token) return await actionFailure('tokenNotFound')
 
     if (!token.revokedAt) {
       await prisma.mcpAccessToken.update({ where: { id: token.id }, data: { revokedAt: new Date() } })
@@ -114,6 +115,6 @@ export async function revokeMcpToken(id: string): Promise<ActionResult<void>> {
     return { success: true, data: undefined }
   } catch (error) {
     console.error('Error in revokeMcpToken:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to revoke token' }
+    return await actionFailure('tokenRevokeFailed')
   }
 }

@@ -24,7 +24,7 @@ import {
 } from '@/lib/services/amortization'
 import { computeDebtProgress, serializeDebt, serializeItem } from '@/lib/services/debt-overview'
 import { notifyDebtPaidOff } from '@/lib/services/notification-service'
-import { fail, ok, type Outcome } from '@/lib/services/outcome'
+import { fail, ok, type Failure, type Outcome } from '@/lib/services/outcome'
 import { regenerateCurrentPlan } from '@/lib/services/plan-generation'
 import { SUPPORTED_CURRENCIES } from '@/lib/services/quick-add'
 import type {
@@ -40,25 +40,25 @@ import type { EntrySource } from '@/types/transaction-types'
 
 export const MAX_TERM_MONTHS = 1200
 
-export function validateDebtBaseInput(input: CreateDebtInput): string | null {
-  if (!input.name?.trim()) return 'Debt name is required'
+export function validateDebtBaseInput(input: CreateDebtInput): Failure | null {
+  if (!input.name?.trim()) return fail('Debt name is required', 'debtNameRequired')
   if (!Number.isFinite(input.principal) || input.principal <= 0) {
-    return 'Principal must be greater than zero'
+    return fail('Principal must be greater than zero', 'principalPositive')
   }
   if (!Number.isFinite(input.annualRatePct) || input.annualRatePct < 0) {
-    return 'Annual rate must be zero or greater'
+    return fail('Annual rate must be zero or greater', 'annualRateNonNegative')
   }
   const currency = input.currency || 'GEL'
   if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) {
-    return 'Unsupported currency'
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
   if (!(input.firstPaymentDate instanceof Date) || isNaN(input.firstPaymentDate.getTime())) {
-    return 'First payment date is required'
+    return fail('First payment date is required', 'firstPaymentDateRequired')
   }
   const hasTerm = input.termMonths !== undefined && input.termMonths !== null
   const hasPayment = input.monthlyPayment !== undefined && input.monthlyPayment !== null
   if (hasTerm === hasPayment) {
-    return 'Provide exactly one of term (months) or monthly payment'
+    return fail('Provide exactly one of term (months) or monthly payment', 'termOrPaymentRequired')
   }
   if (hasTerm) {
     if (
@@ -66,10 +66,12 @@ export function validateDebtBaseInput(input: CreateDebtInput): string | null {
       (input.termMonths as number) < 1 ||
       (input.termMonths as number) > MAX_TERM_MONTHS
     ) {
-      return 'Term must be between 1 and 1200 months'
+      return fail(`Term must be between 1 and ${MAX_TERM_MONTHS} months`, 'termRange', {
+        max: MAX_TERM_MONTHS,
+      })
     }
   } else if (!Number.isFinite(input.monthlyPayment) || (input.monthlyPayment as number) <= 0) {
-    return 'Monthly payment must be greater than zero'
+    return fail('Monthly payment must be greater than zero', 'monthlyPaymentPositive')
   }
   return null
 }
@@ -85,7 +87,7 @@ export async function createDebtForUser(
   input: CreateDebtInput
 ): Promise<Outcome<SerializedDebt>> {
   const validationError = validateDebtBaseInput(input)
-  if (validationError) return fail(validationError)
+  if (validationError) return validationError
 
   const currency = input.currency || 'GEL'
   const principal = input.principal
@@ -106,13 +108,20 @@ export async function createDebtForUser(
     })
   } else {
     monthlyPayment = input.monthlyPayment as number
-    // Throws (→ caught by the caller) when the payment never amortizes the balance
-    schedule = buildScheduleFromPayment({
-      principal,
-      annualRatePct: rate,
-      monthlyPayment,
-      firstPaymentDate: input.firstPaymentDate,
-    })
+    try {
+      schedule = buildScheduleFromPayment({
+        principal,
+        annualRatePct: rate,
+        monthlyPayment,
+        firstPaymentDate: input.firstPaymentDate,
+      })
+    } catch {
+      // The payment never amortizes the balance
+      return fail(
+        'Monthly payment is too low — the debt would never be paid off',
+        'monthlyPaymentTooLow'
+      )
+    }
     termMonths = schedule.length
   }
 
@@ -166,9 +175,9 @@ export async function updateDebtForUser(
     where: { id, userId },
     include: { schedule: { orderBy: { seq: 'asc' } } },
   })
-  if (!existing) return fail('Debt not found or access denied')
+  if (!existing) return fail('Debt not found or access denied', 'debtNotFound')
 
-  if (input.name !== undefined && !input.name.trim()) return fail('Debt name is required')
+  if (input.name !== undefined && !input.name.trim()) return fail('Debt name is required', 'debtNameRequired')
 
   const newFirstDate =
     input.firstPaymentDate instanceof Date && !isNaN(input.firstPaymentDate.getTime())
@@ -208,7 +217,7 @@ export async function updateDebtForUser(
 /** Archive a debt (soft delete — ledger history stays intact). */
 export async function archiveDebtForUser(userId: string, id: string): Promise<Outcome<void>> {
   const existing = await prisma.debt.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Debt not found or access denied')
+  if (!existing) return fail('Debt not found or access denied', 'debtNotFound')
 
   await prisma.debt.update({ where: { id }, data: { status: 'ARCHIVED' } })
 
@@ -230,7 +239,7 @@ export async function getDebtDetailForUser(
     where: { id, userId },
     include: { schedule: { orderBy: { seq: 'asc' } } },
   })
-  if (!debt) return fail('Debt not found or access denied')
+  if (!debt) return fail('Debt not found or access denied', 'debtNotFound')
 
   const schedule = debt.schedule.map(serializeItem)
   const progress = computeDebtProgress(schedule, undefined, Number(debt.principal))
@@ -262,11 +271,13 @@ export async function recordDebtPaymentForUser(
     where: { id: scheduleItemId, debt: { userId } },
     include: { debt: true },
   })
-  if (!item) return fail('Installment not found or access denied')
-  if (item.paid) return fail('Installment is already paid')
+  if (!item) return fail('Installment not found or access denied', 'installmentNotFound')
+  if (item.paid) return fail('Installment is already paid', 'installmentAlreadyPaid')
 
   const amount = input.amount ?? Number(item.payment)
-  if (!Number.isFinite(amount) || amount <= 0) return fail('Amount must be greater than zero')
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return fail('Amount must be greater than zero', 'amountPositive')
+  }
   const paidAt = input.paidAt ?? now
 
   const differsFromSchedule = Math.abs(amount - Number(item.payment)) >= 0.005
@@ -276,7 +287,10 @@ export async function recordDebtPaymentForUser(
       where: { debtId: item.debtId, paid: true, seq: { gt: item.seq } },
     })
     if (laterPaid > 0) {
-      return fail('A later installment is already paid — record a different amount on the next unpaid installment')
+      return fail(
+        'A later installment is already paid — record a different amount on the next unpaid installment',
+        'laterInstallmentPaid'
+      )
     }
     try {
       reschedule = rescheduleAfterPayment({
@@ -294,7 +308,10 @@ export async function recordDebtPaymentForUser(
         firstPaymentDate: new Date(item.debt.firstPaymentDate),
       })
     } catch {
-      return fail('Amount is too low — at the regular monthly payment the debt would never be paid off')
+      return fail(
+        'Amount is too low — at the regular monthly payment the debt would never be paid off',
+        'paymentTooLow'
+      )
     }
   }
 
@@ -366,7 +383,7 @@ export async function recordDebtPaymentForUser(
     }
     return { paidOff: false }
   })
-  if ('alreadyPaid' in outcome) return fail('Installment is already paid')
+  if ('alreadyPaid' in outcome) return fail('Installment is already paid', 'installmentAlreadyPaid')
   const { paidOff } = outcome
 
   if (paidOff) {
@@ -389,7 +406,7 @@ async function loadScheduleForSim(
   userId: string,
   debtId: string
 ): Promise<
-  | { error: string }
+  | Failure
   | {
       debt: NonNullable<Awaited<ReturnType<typeof prisma.debt.findFirst>>>
       rows: ScheduleRow[]
@@ -401,8 +418,8 @@ async function loadScheduleForSim(
     where: { id: debtId, userId },
     include: { schedule: { orderBy: { seq: 'asc' } } },
   })
-  if (!debt) return { error: 'Debt not found or access denied' }
-  if (debt.status !== 'ACTIVE') return { error: 'Only active debts can be prepaid' }
+  if (!debt) return fail('Debt not found or access denied', 'debtNotFound')
+  if (debt.status !== 'ACTIVE') return fail('Only active debts can be prepaid', 'onlyActiveDebtsPrepay')
 
   const rows: ScheduleRow[] = debt.schedule.map((item) => ({
     seq: item.seq,
@@ -414,7 +431,7 @@ async function loadScheduleForSim(
   }))
 
   const firstUnpaid = debt.schedule.find((s) => !s.paid)
-  if (!firstUnpaid) return { error: 'This debt has no unpaid installments' }
+  if (!firstUnpaid) return fail('This debt has no unpaid installments', 'debtNoUnpaidInstallments')
 
   return {
     debt,
@@ -443,11 +460,11 @@ export async function simulatePrepaymentForUser(
   input: SimulatePrepaymentInput
 ): Promise<Outcome<PrepaymentSimulation>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    return fail('Amount must be greater than zero')
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
 
   const loaded = await loadScheduleForSim(userId, debtId)
-  if ('error' in loaded) return fail(loaded.error)
+  if ('error' in loaded) return loaded
 
   const rate = Number(loaded.debt.annualRatePct)
   const currentEndDate = loaded.rows[loaded.rows.length - 1]?.dueDate ?? null
@@ -479,11 +496,11 @@ export async function applyPrepaymentForUser(
   entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<PrepaymentSimulation>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    return fail('Amount must be greater than zero')
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
 
   const loaded = await loadScheduleForSim(userId, debtId)
-  if ('error' in loaded) return fail(loaded.error)
+  if ('error' in loaded) return loaded
 
   const { debt, currentSeq, paidCount } = loaded
   const rate = Number(debt.annualRatePct)

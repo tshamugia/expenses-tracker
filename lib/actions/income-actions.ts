@@ -16,7 +16,7 @@ import {
   recordIncomeForUser,
   updateIncomeSourceForUser,
 } from '@/lib/services/income-service'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import type {
   CreateIncomeSourceInput,
   IncomeOverview,
@@ -47,18 +47,15 @@ export async function createIncomeSource(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await createIncomeSourceForUser(session.user.id, input)
     if (outcome.ok) revalidateIncomePages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in createIncomeSource:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create income source',
-    }
+    return await actionFailure('incomeSourceCreateFailed')
   }
 }
 
@@ -72,18 +69,15 @@ export async function updateIncomeSource(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await updateIncomeSourceForUser(session.user.id, id, input)
     if (outcome.ok) revalidateIncomePages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in updateIncomeSource:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update income source',
-    }
+    return await actionFailure('incomeSourceUpdateFailed')
   }
 }
 
@@ -96,18 +90,15 @@ export async function archiveIncomeSource(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await archiveIncomeSourceForUser(session.user.id, id)
     if (outcome.ok) revalidateIncomePages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in archiveIncomeSource:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update income source',
-    }
+    return await actionFailure('incomeSourceUpdateFailed')
   }
 }
 
@@ -120,7 +111,7 @@ export async function recordIncome(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await recordIncomeForUser(session.user.id, input)
@@ -128,13 +119,10 @@ export async function recordIncome(
       revalidatePath('/income')
       revalidatePath('/dashboard')
     }
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in recordIncome:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to record income',
-    }
+    return await actionFailure('incomeRecordFailed')
   }
 }
 
@@ -146,14 +134,11 @@ export async function getIncomeOverview(): Promise<IncomeActionResult<IncomeOver
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     return { success: true, data: await buildIncomeOverview(session.user.id, new Date()) }
   } catch (error) {
     console.error('Error in getIncomeOverview:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to load income overview',
-    }
+    return await actionFailure('incomeOverviewLoadFailed')
   }
 }

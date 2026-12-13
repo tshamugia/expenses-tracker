@@ -131,7 +131,7 @@ describe('closePlanForUser', () => {
   it('rejects a missing plan', async () => {
     mockPrisma.monthlyPlan.findFirst.mockResolvedValue(null)
     const result = await closePlanForUser(USER_ID, 'nope')
-    expect(result).toEqual({ ok: false, error: 'Plan not found or access denied' })
+    expect(result).toEqual({ ok: false, error: 'Plan not found or access denied', code: 'planNotFound' })
     expect(mockPrisma.monthClose.create).not.toHaveBeenCalled()
   })
 
@@ -200,7 +200,12 @@ describe('closePlanForUser — close window', () => {
 
     const result = await closePlanForUser(USER_ID, 'plan-1', { conclusions: [] }, new Date(2026, 11, 2))
 
-    expect(result).toEqual({ ok: false, error: 'This month can be closed from 2026-12-28' })
+    expect(result).toEqual({
+      ok: false,
+      error: 'This month can be closed from 2026-12-28',
+      code: 'monthClosableFrom',
+      values: { date: '2026-12-28' },
+    })
     expect(mockPrisma.$transaction).not.toHaveBeenCalled()
     expect(mockPrisma.monthClose.create).not.toHaveBeenCalled()
     expect(mockPrisma.monthlyPlan.update).not.toHaveBeenCalled()

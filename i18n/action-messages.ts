@@ -41,3 +41,17 @@ export async function toLocalizedActionResult<T>(
     error: outcome.code ? await actionMessage(outcome.code, outcome.values) : outcome.error,
   }
 }
+
+/**
+ * Localize a result that already has the Server Action shape (services such
+ * as expense-service return it directly): a failure that carries a `code` gets
+ * its `error` translated. `code`/`values` are dropped, so the client sees the
+ * same `{ success, data, error }` shape as before.
+ */
+export async function localizeActionResult<
+  R extends { success: boolean; error?: string; code?: ActionMessageKey; values?: Values },
+>(result: R): Promise<Omit<R, 'code' | 'values'>> {
+  const { code, values, ...rest } = result
+  if (!rest.success && code) return { ...rest, error: await actionMessage(code, values) }
+  return rest
+}

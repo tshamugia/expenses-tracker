@@ -10,6 +10,7 @@
 
 import { endOfMonth } from 'date-fns'
 import prisma from '@/lib/db/prisma'
+import { fail, type Outcome } from '@/lib/services/outcome'
 import { roundMoney } from '@/lib/services/amortization'
 import { calcVerdict } from '@/lib/services/verdict'
 import { canCloseMonth, closableFromDate, computeCompletionPct } from '@/lib/services/month-close'
@@ -30,9 +31,8 @@ import type {
   PlanConclusion,
 } from '@/types/plan-types'
 
-export type CloseResult =
-  | { ok: true; data: ClosePreview }
-  | { ok: false; error: string }
+/** `error` is English (MCP); `code` is the ActionMessages key for the UI. */
+export type CloseResult = Outcome<ClosePreview>
 
 /**
  * Close one plan for a user (no auth). Returns the close preview data on
@@ -49,15 +49,13 @@ export async function closePlanForUser(
     where: { id: planId, userId },
     include: { allocations: true, close: true },
   })
-  if (!plan) return { ok: false, error: 'Plan not found or access denied' }
+  if (!plan) return fail('Plan not found or access denied', 'planNotFound')
   if (plan.status === 'CLOSED' || plan.close) {
-    return { ok: false, error: 'This month is already closed' }
+    return fail('This month is already closed', 'monthAlreadyClosed')
   }
   if (!canCloseMonth(plan.month, now)) {
-    return {
-      ok: false,
-      error: `This month can be closed from ${closableFromDate(plan.month)}`,
-    }
+    const date = closableFromDate(plan.month)
+    return fail(`This month can be closed from ${date}`, 'monthClosableFrom', { date })
   }
 
   const serPlan = serializePlan(plan)

@@ -153,7 +153,7 @@ describe('markExpensePaid', () => {
 
     const result = await markExpensePaid(USER_ID, 'exp-1')
 
-    expect(result).toEqual({ success: false, error: 'This payment is already paid' })
+    expect(result).toEqual({ success: false, error: 'This payment is already paid', code: 'paymentAlreadyPaid' })
     expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
     expect(mockPrisma.payment.create).not.toHaveBeenCalled()
     expect(mockPrisma.expense.update).not.toHaveBeenCalled()
@@ -170,7 +170,7 @@ describe('payment card ownership', () => {
       paymentCardId: 'card-foreign',
     })
 
-    expect(result).toEqual({ success: false, error: 'Payment card not found or access denied' })
+    expect(result).toEqual({ success: false, error: 'Payment card not found or access denied', code: 'cardNotFound' })
     expect(mockPrisma.paymentCard.findFirst).toHaveBeenCalledWith({
       where: { id: 'card-foreign', userId: USER_ID },
       select: { id: true },
@@ -183,7 +183,7 @@ describe('payment card ownership', () => {
 
     const result = await updateExpenseForUser(USER_ID, 'exp-1', { paymentCardId: 'card-foreign' })
 
-    expect(result).toEqual({ success: false, error: 'Payment card not found or access denied' })
+    expect(result).toEqual({ success: false, error: 'Payment card not found or access denied', code: 'cardNotFound' })
     expect(mockPrisma.expense.update).not.toHaveBeenCalled()
   })
 
@@ -451,7 +451,7 @@ describe('skipExpensePaymentForUser', () => {
 
     const result = await skipExpensePaymentForUser(USER_ID, 'exp-1')
 
-    expect(result).toEqual({ success: false, error: 'Only a recurring payment can be skipped' })
+    expect(result).toEqual({ success: false, error: 'Only a recurring payment can be skipped', code: 'onlyRecurringSkippable' })
     expect(mockPrisma.payment.updateMany).not.toHaveBeenCalled()
   })
 

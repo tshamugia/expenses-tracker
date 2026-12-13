@@ -24,7 +24,7 @@ export function fail(
   error: string,
   code?: ActionMessageKey,
   values?: Record<string, string | number>
-): Outcome<never> {
+): Failure {
   return code ? { ok: false, error, code, ...(values ? { values } : {}) } : { ok: false, error }
 }
 
@@ -39,16 +39,26 @@ export function toActionResult<T>(outcome: Outcome<T>): ActionResultShape<T> {
   return outcome.ok ? { success: true, data: outcome.data } : { success: false, error: outcome.error }
 }
 
-/** An expected business-rule rejection (validation, ownership, state) — not a bug. */
+/**
+ * An expected business-rule rejection (validation, ownership, state) — not a
+ * bug. `code` optionally names the ActionMessages key, like `fail()`.
+ */
 export class OutcomeError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code?: ActionMessageKey,
+    readonly values?: Record<string, string | number>
+  ) {
     super(message)
     this.name = 'OutcomeError'
   }
 }
 
+/** The failure half of an Outcome (a validator's result). */
+export type Failure = Extract<Outcome<never>, { ok: false }>
+
 /** Unwrap an outcome for MCP tools: the data, or a thrown OutcomeError. */
 export function unwrap<T>(outcome: Outcome<T>): T {
-  if (!outcome.ok) throw new OutcomeError(outcome.error)
+  if (!outcome.ok) throw new OutcomeError(outcome.error, outcome.code, outcome.values)
   return outcome.data
 }

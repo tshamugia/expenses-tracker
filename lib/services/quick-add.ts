@@ -5,6 +5,7 @@
  */
 
 import prisma from '@/lib/db/prisma'
+import { fail, type Outcome } from '@/lib/services/outcome'
 import type { CategorySpendStatus } from '@/lib/services/category-spend'
 import { notifyCategoryLimitThreshold } from '@/lib/services/notification-service'
 import { computeSingleCategoryStatus } from '@/lib/services/spend-status-service'
@@ -22,9 +23,8 @@ export interface QuickAddResult {
   defaultCurrency: string
 }
 
-export type QuickAddOutcome =
-  | { ok: true; data: QuickAddResult }
-  | { ok: false; error: string }
+/** `error` is English (MCP); `code` is the ActionMessages key for the UI. */
+export type QuickAddOutcome = Outcome<QuickAddResult>
 
 function serializeTransaction(transaction: {
   amount: unknown
@@ -49,12 +49,12 @@ export async function addExpenseTransaction(
   entrySource: EntrySource = 'MANUAL'
 ): Promise<QuickAddOutcome> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    return { ok: false, error: 'Amount must be greater than zero' }
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
 
   const currency = input.currency || 'GEL'
   if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) {
-    return { ok: false, error: 'Unsupported currency' }
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
 
   // SECURITY: category must belong to the user
@@ -62,7 +62,7 @@ export async function addExpenseTransaction(
     where: { id: input.categoryId, userId },
   })
   if (!category) {
-    return { ok: false, error: 'Category not found or access denied' }
+    return fail('Category not found or access denied', 'categoryNotFound')
   }
 
   const transaction = await prisma.transaction.create({

@@ -34,18 +34,18 @@ beforeEach(() => {
 describe('updateTransactionForUser', () => {
   it("rejects another user's transaction", async () => {
     mockPrisma.transaction.findFirst.mockResolvedValue(null)
-    expect(await updateTransactionForUser(USER, 't1', { amount: 5 })).toEqual({ ok: false, error: 'Transaction not found or access denied' })
+    expect(await updateTransactionForUser(USER, 't1', { amount: 5 })).toEqual({ ok: false, error: 'Transaction not found or access denied', code: 'transactionNotFound' })
     expect(mockPrisma.transaction.findFirst).toHaveBeenCalledWith({ where: { id: 't1', userId: USER } })
   })
 
   it('validates amount, currency, date and category ownership', async () => {
     mockPrisma.transaction.findFirst.mockResolvedValue(tx)
-    expect(await updateTransactionForUser(USER, 't1', { amount: 0 })).toEqual({ ok: false, error: 'Amount must be greater than zero' })
-    expect(await updateTransactionForUser(USER, 't1', { currency: 'BTC' })).toEqual({ ok: false, error: 'Unsupported currency' })
-    expect(await updateTransactionForUser(USER, 't1', { date: new Date('nope') })).toEqual({ ok: false, error: 'Invalid date' })
+    expect(await updateTransactionForUser(USER, 't1', { amount: 0 })).toEqual({ ok: false, error: 'Amount must be greater than zero', code: 'amountPositive' })
+    expect(await updateTransactionForUser(USER, 't1', { currency: 'BTC' })).toEqual({ ok: false, error: 'Unsupported currency', code: 'unsupportedCurrency' })
+    expect(await updateTransactionForUser(USER, 't1', { date: new Date('nope') })).toEqual({ ok: false, error: 'Invalid date', code: 'invalidDate' })
 
     mockPrisma.category.findFirst.mockResolvedValue(null)
-    expect(await updateTransactionForUser(USER, 't1', { categoryId: 'foreign' })).toEqual({ ok: false, error: 'Category not found or access denied' })
+    expect(await updateTransactionForUser(USER, 't1', { categoryId: 'foreign' })).toEqual({ ok: false, error: 'Category not found or access denied', code: 'categoryNotFound' })
     expect(mockPrisma.category.findFirst).toHaveBeenCalledWith({ where: { id: 'foreign', userId: USER } })
     expect(mockPrisma.transaction.update).not.toHaveBeenCalled()
   })

@@ -55,9 +55,15 @@ vi.mock('@/lib/services/notification-service', () => ({
   notifyReserveStageReached: mockNotifyStage,
   notifyReserveWithdrawal: mockNotifyWithdraw,
 }))
-vi.mock('@/i18n/server-translator', () => ({
-  getServerTranslator: async () => mockTranslator,
-}))
+vi.mock('@/i18n/server-translator', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/i18n/server-translator')>()
+  return {
+    ...actual,
+    // Notifications get the key-echo mock; action messages stay real
+    getServerTranslator: async (namespace: Parameters<typeof actual.getServerTranslator>[0]) =>
+      namespace === 'ActionMessages' ? actual.getServerTranslator(namespace) : mockTranslator,
+  }
+})
 vi.mock('@/lib/services/plan-generation', () => ({
   regenerateCurrentPlan: mockRegenerateCurrentPlan,
 }))

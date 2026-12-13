@@ -18,7 +18,7 @@ import {
   updateCategoryForUser,
 } from '@/lib/services/category-service'
 import { ensureDefaultCategories } from '@/lib/services/default-categories'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import { computeCategorySpendStatuses } from '@/lib/services/spend-status-service'
 import type {
   SerializedCategory,
@@ -28,7 +28,6 @@ import type {
   CategoryActionResult,
 } from '@/types/category-types'
 
-const UNAUTHORIZED = { success: false as const, error: 'Unauthorized' }
 
 /** Server Actions are public endpoints: the user always comes from the session. */
 async function sessionUserId(): Promise<string | null> {
@@ -97,16 +96,13 @@ export async function createCategory(
 ): Promise<CategoryActionResult<SerializedCategory>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await createCategoryForUser(userId, input)
     if (outcome.ok) revalidateCategoryPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error creating category:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create category',
-    }
+    return await actionFailure('categoryCreateFailed')
   }
 }
 
@@ -120,16 +116,13 @@ export async function updateCategory(
 ): Promise<CategoryActionResult<SerializedCategory>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await updateCategoryForUser(userId, categoryId, input)
     if (outcome.ok) revalidateCategoryPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error updating category:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update category',
-    }
+    return await actionFailure('categoryUpdateFailed')
   }
 }
 
@@ -142,16 +135,13 @@ export async function deleteCategory(
 ): Promise<CategoryActionResult<void>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await deleteCategoryForUser(userId, categoryId)
     if (outcome.ok) revalidateCategoryPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error deleting category:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to delete category',
-    }
+    return await actionFailure('categoryDeleteFailed')
   }
 }
 
@@ -185,7 +175,7 @@ export async function setCategoryLimit(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await updateCategoryForUser(session.user.id, categoryId, {
@@ -195,13 +185,10 @@ export async function setCategoryLimit(
       revalidatePath('/categories')
       revalidatePath('/expenses')
     }
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in setCategoryLimit:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to set category limit',
-    }
+    return await actionFailure('categoryLimitFailed')
   }
 }
 
@@ -215,7 +202,7 @@ export async function getCategoriesWithSpend(): Promise<
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     const userId = session.user.id
 
@@ -250,9 +237,6 @@ export async function getCategoriesWithSpend(): Promise<
     return { success: true, data }
   } catch (error) {
     console.error('Error in getCategoriesWithSpend:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to load categories',
-    }
+    return await actionFailure('categoriesLoadFailed')
   }
 }

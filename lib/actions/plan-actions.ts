@@ -11,7 +11,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import { closePlanForUser } from '@/lib/services/plan-close'
 import { generatePlanForUser } from '@/lib/services/plan-generation'
 import { toMonthKey } from '@/lib/services/plan-input'
@@ -58,17 +58,14 @@ export async function generateMonthlyPlan(
 ): Promise<PlanActionResult<PlanView>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
 
     const outcome = await regeneratePlanForUser(session.user.id, month, new Date())
     if (outcome.ok) revalidatePlanPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in generateMonthlyPlan:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to generate plan',
-    }
+    return await actionFailure('planGenerateFailed')
   }
 }
 
@@ -82,17 +79,14 @@ export async function confirmPlan(
 ): Promise<PlanActionResult<PlanView>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
 
     const outcome = await confirmPlanForUser(session.user.id, planId, adjustments, new Date())
     if (outcome.ok) revalidatePlanPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in confirmPlan:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to confirm plan',
-    }
+    return await actionFailure('planConfirmFailed')
   }
 }
 
@@ -100,14 +94,14 @@ export async function confirmPlan(
 export async function reopenPlan(planId: string): Promise<PlanActionResult<void>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
 
     const outcome = await reopenPlanForUser(session.user.id, planId)
     if (outcome.ok) revalidatePath('/plan')
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in reopenPlan:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to reopen plan' }
+    return await actionFailure('planReopenFailed')
   }
 }
 
@@ -117,7 +111,7 @@ export async function getActivePlan(
 ): Promise<PlanActionResult<PlanView | null>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
     const userId = session.user.id
     const now = new Date()
     const targetMonth = month ?? toMonthKey(now)
@@ -138,7 +132,7 @@ export async function getActivePlan(
     return { success: true, data: await buildPlanView(userId, plan.id, now) }
   } catch (error) {
     console.error('Error in getActivePlan:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to load plan' }
+    return await actionFailure('planLoadFailed')
   }
 }
 
@@ -150,11 +144,11 @@ export async function getClosePreview(
 ): Promise<PlanActionResult<ClosePreview>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
-    return toActionResult(await buildClosePreview(session.user.id, planId))
+    if (!session?.user?.id) return await actionFailure('unauthorized')
+    return await toLocalizedActionResult(await buildClosePreview(session.user.id, planId))
   } catch (error) {
     console.error('Error in getClosePreview:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to preview close' }
+    return await actionFailure('closePreviewFailed')
   }
 }
 
@@ -169,17 +163,17 @@ export async function closeMonth(
 ): Promise<PlanActionResult<ClosePreview>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
 
     const result = await closePlanForUser(session.user.id, planId, decision)
-    if (!result.ok) return { success: false, error: result.error }
+    if (!result.ok) return await toLocalizedActionResult(result)
 
     revalidatePlanPages()
 
     return { success: true, data: result.data }
   } catch (error) {
     console.error('Error in closeMonth:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to close month' }
+    return await actionFailure('closeMonthFailed')
   }
 }
 
@@ -194,12 +188,12 @@ export async function getStabilityProgress(): Promise<
 > {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
     const data = await computeStabilityProgress(session.user.id, new Date())
     return { success: true, data }
   } catch (error) {
     console.error('Error in getStabilityProgress:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to load progress' }
+    return await actionFailure('progressLoadFailed')
   }
 }
 
@@ -207,11 +201,11 @@ export async function getStabilityProgress(): Promise<
 export async function getDashboardData(): Promise<PlanActionResult<DashboardData>> {
   try {
     const session = await auth()
-    if (!session?.user?.id) return { success: false, error: 'Unauthorized' }
+    if (!session?.user?.id) return await actionFailure('unauthorized')
     const data = await buildDashboardData(session.user.id, new Date())
     return { success: true, data }
   } catch (error) {
     console.error('Error in getDashboardData:', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to load dashboard' }
+    return await actionFailure('dashboardLoadFailed')
   }
 }

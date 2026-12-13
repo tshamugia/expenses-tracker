@@ -28,7 +28,7 @@ import {
   notifyReserveStageReached,
   notifyReserveWithdrawal,
 } from '@/lib/services/notification-service'
-import { fail, ok, type Outcome } from '@/lib/services/outcome'
+import { fail, ok, type Failure, type Outcome } from '@/lib/services/outcome'
 import { regenerateCurrentPlan } from '@/lib/services/plan-generation'
 import { SUPPORTED_CURRENCIES } from '@/lib/services/quick-add'
 import { computeMandatoryMonthly } from '@/lib/services/reserve-target-service'
@@ -42,26 +42,26 @@ import type {
 } from '@/types/goal-types'
 import type { EntrySource } from '@/types/transaction-types'
 
-export function validateGoalInput(input: CreateGoalInput): string | null {
-  if (!input.name?.trim()) return 'Goal name is required'
+export function validateGoalInput(input: CreateGoalInput): Failure | null {
+  if (!input.name?.trim()) return fail('Goal name is required', 'goalNameRequired')
   if (!Number.isFinite(input.targetAmount) || input.targetAmount <= 0) {
-    return 'Target amount must be greater than zero'
+    return fail('Target amount must be greater than zero', 'targetAmountPositive')
   }
   const currency = input.currency || 'GEL'
   if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) {
-    return 'Unsupported currency'
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
   if (
     input.monthlyContribution != null &&
     (!Number.isFinite(input.monthlyContribution) || input.monthlyContribution <= 0)
   ) {
-    return 'Monthly contribution must be greater than zero'
+    return fail('Monthly contribution must be greater than zero', 'monthlyContributionPositive')
   }
   if (
     input.targetDate != null &&
     (!(input.targetDate instanceof Date) || isNaN(input.targetDate.getTime()))
   ) {
-    return 'Invalid target date'
+    return fail('Invalid target date', 'invalidTargetDate')
   }
   return null
 }
@@ -78,7 +78,7 @@ export async function createGoalForUser(
   now: Date = new Date()
 ): Promise<Outcome<SerializedGoal>> {
   const validationError = validateGoalInput(input)
-  if (validationError) return fail(validationError)
+  if (validationError) return validationError
 
   const currency = input.currency || 'GEL'
   const targetAmount = roundMoney(input.targetAmount)
@@ -125,9 +125,13 @@ export async function approveGoalForUser(
   id: string
 ): Promise<Outcome<{ goal: SerializedGoal; planRefreshed: boolean }>> {
   const existing = await prisma.goal.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Goal not found or access denied')
-  if (existing.isEmergencyFund) return fail('The emergency fund is managed automatically')
-  if (existing.status !== 'PROPOSED') return fail('Only proposed goals can be approved')
+  if (!existing) return fail('Goal not found or access denied', 'goalNotFound')
+  if (existing.isEmergencyFund) {
+    return fail('The emergency fund is managed automatically', 'emergencyFundAutomatic')
+  }
+  if (existing.status !== 'PROPOSED') {
+    return fail('Only proposed goals can be approved', 'onlyProposedApprovable')
+  }
 
   const updated = await prisma.goal.update({ where: { id }, data: { status: 'ACTIVE' } })
 
@@ -148,27 +152,29 @@ export async function updateGoalForUser(
   input: UpdateGoalInput
 ): Promise<Outcome<SerializedGoal>> {
   const existing = await prisma.goal.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Goal not found or access denied')
-  if (existing.isEmergencyFund) return fail('The emergency fund is managed automatically')
+  if (!existing) return fail('Goal not found or access denied', 'goalNotFound')
+  if (existing.isEmergencyFund) {
+    return fail('The emergency fund is managed automatically', 'emergencyFundAutomatic')
+  }
 
-  if (input.name !== undefined && !input.name.trim()) return fail('Goal name is required')
+  if (input.name !== undefined && !input.name.trim()) return fail('Goal name is required', 'goalNameRequired')
   if (
     input.targetAmount !== undefined &&
     (!Number.isFinite(input.targetAmount) || input.targetAmount <= 0)
   ) {
-    return fail('Target amount must be greater than zero')
+    return fail('Target amount must be greater than zero', 'targetAmountPositive')
   }
   if (
     input.monthlyContribution != null &&
     (!Number.isFinite(input.monthlyContribution) || input.monthlyContribution <= 0)
   ) {
-    return fail('Monthly contribution must be greater than zero')
+    return fail('Monthly contribution must be greater than zero', 'monthlyContributionPositive')
   }
   if (
     input.targetDate != null &&
     (!(input.targetDate instanceof Date) || isNaN(input.targetDate.getTime()))
   ) {
-    return fail('Invalid target date')
+    return fail('Invalid target date', 'invalidTargetDate')
   }
 
   // A new target can move the goal across the line: re-derive ACTIVE/ACHIEVED
@@ -208,8 +214,10 @@ export async function updateGoalForUser(
  */
 export async function archiveGoalForUser(userId: string, id: string): Promise<Outcome<void>> {
   const existing = await prisma.goal.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Goal not found or access denied')
-  if (existing.isEmergencyFund) return fail('The emergency fund cannot be deleted')
+  if (!existing) return fail('Goal not found or access denied', 'goalNotFound')
+  if (existing.isEmergencyFund) {
+    return fail('The emergency fund cannot be deleted', 'emergencyFundNotDeletable')
+  }
 
   await prisma.goal.update({ where: { id }, data: { status: 'ARCHIVED' } })
 
@@ -259,7 +267,7 @@ export async function getGoalDetailForUser(
     where: { id, userId },
     include: { contributions: { orderBy: { date: 'asc' } } },
   })
-  if (!goal) return fail('Goal not found or access denied')
+  if (!goal) return fail('Goal not found or access denied', 'goalNotFound')
 
   return ok({
     goal: serializeGoal(goal),
@@ -307,13 +315,17 @@ export async function contributeToGoalForUser(
   entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<{ achieved: boolean }>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    return fail('Amount must be greater than zero')
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
 
   const goal = await prisma.goal.findFirst({ where: { id: goalId, userId } })
-  if (!goal) return fail('Goal not found or access denied')
-  if (goal.status === 'ARCHIVED') return fail('Archived goals do not accept contributions')
-  if (goal.status === 'PROPOSED') return fail('Approve the goal before contributing to it')
+  if (!goal) return fail('Goal not found or access denied', 'goalNotFound')
+  if (goal.status === 'ARCHIVED') {
+    return fail('Archived goals do not accept contributions', 'archivedGoalNoContributions')
+  }
+  if (goal.status === 'PROPOSED') {
+    return fail('Approve the goal before contributing to it', 'approveGoalFirst')
+  }
 
   const amount = roundMoney(input.amount)
   const date = input.date ?? now
@@ -384,19 +396,19 @@ export async function withdrawFromGoalForUser(
   entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<void>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    return fail('Amount must be greater than zero')
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
-  if (!input.reason?.trim()) return fail('A reason is required to withdraw')
+  if (!input.reason?.trim()) return fail('A reason is required to withdraw', 'withdrawReasonRequired')
 
   const goal = await prisma.goal.findFirst({ where: { id: goalId, userId } })
-  if (!goal) return fail('Goal not found or access denied')
+  if (!goal) return fail('Goal not found or access denied', 'goalNotFound')
 
   const amount = roundMoney(input.amount)
   const reason = input.reason.trim()
   const date = input.date ?? now
 
   if (amount > (await sumSaved(goalId))) {
-    return fail('Cannot withdraw more than the saved amount')
+    return fail('Cannot withdraw more than the saved amount', 'withdrawExceedsSaved')
   }
 
   // Re-check the balance under a row lock inside the transaction: two
@@ -426,7 +438,7 @@ export async function withdrawFromGoalForUser(
     }
     return true
   })
-  if (!withdrawn) return fail('Cannot withdraw more than the saved amount')
+  if (!withdrawn) return fail('Cannot withdraw more than the saved amount', 'withdrawExceedsSaved')
 
   try {
     await notifyReserveWithdrawal(userId, {
@@ -459,8 +471,8 @@ export async function advanceReserveStageForUser(
   const goal = await prisma.goal.findFirst({
     where: { id: goalId, userId, isEmergencyFund: true },
   })
-  if (!goal) return fail('Emergency fund not found')
-  if (goal.reserveStage === 3) return fail('Already at the 3-month stage')
+  if (!goal) return fail('Emergency fund not found', 'emergencyFundNotFound')
+  if (goal.reserveStage === 3) return fail('Already at the 3-month stage', 'reserveAlreadyStage3')
 
   const { mandatoryMonthly } = await computeMandatoryMonthly(userId)
   const newTarget = calcReserveTarget(mandatoryMonthly, 3)

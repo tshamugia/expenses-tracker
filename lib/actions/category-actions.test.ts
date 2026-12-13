@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockAuth, mockPrisma, mockSvc } = vi.hoisted(() => ({
+const { mockAuth, mockPrisma, mockSvc, mockGetLocale } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
+  mockGetLocale: vi.fn(),
   mockPrisma: {
     category: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
   },
@@ -21,6 +22,10 @@ vi.mock('@/lib/services/default-categories', () => ({ ensureDefaultCategories: v
 vi.mock('@/lib/services/spend-status-service', () => ({
   computeCategorySpendStatuses: vi.fn(),
 }))
+vi.mock('next-intl/server', () => ({ getLocale: mockGetLocale }))
+
+import ka from '@/messages/ka.json'
+import { fail } from '@/lib/services/outcome'
 
 import {
   createCategory,
@@ -36,6 +41,7 @@ const OK = { ok: true, data: { id: 'cat-1' } }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockGetLocale.mockRejectedValue(new Error('No request scope'))
   mockAuth.mockResolvedValue({ user: { id: ME } })
   mockSvc.createCategoryForUser.mockResolvedValue(OK)
   mockSvc.updateCategoryForUser.mockResolvedValue(OK)
@@ -87,5 +93,52 @@ describe('category Server Actions without a session', () => {
     expect(mockPrisma.category.findMany).not.toHaveBeenCalled()
     expect(mockPrisma.category.findFirst).not.toHaveBeenCalled()
     expect(mockPrisma.category.count).not.toHaveBeenCalled()
+  })
+})
+
+describe('category Server Actions return messages in the request locale', () => {
+  it('translates a service rejection into Georgian', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+    mockSvc.createCategoryForUser.mockResolvedValue(
+      fail('A category with this name already exists', 'categoryExists')
+    )
+    expect(await createCategory({ categoryName: 'Food' })).toEqual({
+      success: false,
+      error: ka.ActionMessages.categoryExists,
+    })
+  })
+
+  it('fills in values (the number of bills still using the category)', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+    mockSvc.deleteCategoryForUser.mockResolvedValue(
+      fail('Cannot delete category. 3 expense(s) are using this category.', 'categoryInUse', { count: 3 })
+    )
+    const result = await deleteCategory('cat-1')
+    expect(result.success).toBe(false)
+    expect(result.error).toBe(ka.ActionMessages.categoryInUse.replace('{count}', '3'))
+  })
+
+  it('keeps the English text identical for English users', async () => {
+    mockSvc.deleteCategoryForUser.mockResolvedValue(
+      fail(
+        'Cannot delete category. 3 expense(s) are using this category. Please update or delete those expenses first.',
+        'categoryInUse',
+        { count: 3 }
+      )
+    )
+    expect(await deleteCategory('cat-1')).toEqual({
+      success: false,
+      error:
+        'Cannot delete category. 3 expense(s) are using this category. Please update or delete those expenses first.',
+    })
+  })
+
+  it('returns the translated fallback instead of a raw exception message', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+    mockSvc.updateCategoryForUser.mockRejectedValue(new Error('Prisma: connection lost'))
+    expect(await updateCategory('cat-1', { categoryName: 'Food' })).toEqual({
+      success: false,
+      error: ka.ActionMessages.categoryUpdateFailed,
+    })
   })
 })

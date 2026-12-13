@@ -90,7 +90,11 @@ describe('previewStatementForUser', () => {
   })
 
   it('reports an unreadable file as an error, not an exception', async () => {
-    expect(await previewStatementForUser(USER, 'x.pdf', FILE)).toEqual({ ok: false, error: expect.stringMatching(/Upload a CSV or XLSX file/) })
+    expect(await previewStatementForUser(USER, 'x.pdf', FILE)).toEqual({
+      ok: false,
+      error: expect.stringMatching(/Upload a CSV or XLSX file/),
+      code: 'statementUnsupported',
+    })
   })
 })
 
@@ -187,9 +191,10 @@ describe('importStatementForUser', () => {
     expect(await importStatementForUser(USER, { ...input, mapping: { date: 0, description: 9, amount: 2 } })).toEqual({
       ok: false,
       error: 'Column out of range',
+      code: 'mappingColumnOutOfRange',
     })
-    expect(await importStatementForUser(USER, { ...input, currency: 'BTC' })).toEqual({ ok: false, error: 'Unsupported currency' })
-    expect(await importStatementForUser(USER, { ...input, bank: 'NOPE' })).toEqual({ ok: false, error: 'Unknown bank format' })
+    expect(await importStatementForUser(USER, { ...input, currency: 'BTC' })).toEqual({ ok: false, error: 'Unsupported currency', code: 'unsupportedCurrency' })
+    expect(await importStatementForUser(USER, { ...input, bank: 'NOPE' })).toEqual({ ok: false, error: 'Unknown bank format', code: 'unknownBankFormat' })
     // Description column mapped to an empty column → nothing readable
     expect(
       await importStatementForUser(USER, { ...input, mapping: { date: 0, description: 4, amount: 3 } })
@@ -276,6 +281,7 @@ describe('reviewImportRowForUser', () => {
     expect(await reviewImportRowForUser(USER, 'row-x', { action: 'ignore' })).toEqual({
       ok: false,
       error: 'Import row not found or access denied',
+      code: 'importRowNotFound',
     })
     expect(mockPrisma.importRow.findFirst).toHaveBeenCalledWith({ where: { id: 'row-x', batch: { userId: USER } } })
   })
@@ -318,11 +324,12 @@ describe('reviewImportRowForUser', () => {
   })
 
   it('requires an owned category for an expense', async () => {
-    expect(await reviewImportRowForUser(USER, 'row-1', { action: 'confirm' })).toEqual({ ok: false, error: 'Choose a category' })
+    expect(await reviewImportRowForUser(USER, 'row-1', { action: 'confirm' })).toEqual({ ok: false, error: 'Choose a category', code: 'chooseCategory' })
     mockPrisma.category.findFirst.mockResolvedValue(null)
     expect(await reviewImportRowForUser(USER, 'row-1', { action: 'confirm', categoryId: 'foreign' })).toEqual({
       ok: false,
       error: 'Category not found or access denied',
+      code: 'categoryNotFound',
     })
     expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
   })
@@ -333,6 +340,7 @@ describe('reviewImportRowForUser', () => {
     expect(await reviewImportRowForUser(USER, 'row-1', { action: 'confirm', incomeSourceId: 'src-1' })).toEqual({
       ok: false,
       error: 'Stable income is recorded automatically every month',
+      code: 'stableIncomeAutomatic',
     })
 
     mockPrisma.incomeSource.findFirst.mockResolvedValue({ id: 'src-2', type: 'VARIABLE' })
@@ -351,6 +359,7 @@ describe('reviewImportRowForUser', () => {
     expect(await reviewImportRowForUser(USER, 'row-1', { action: 'ignore' })).toEqual({
       ok: false,
       error: 'This row has already been reviewed',
+      code: 'importRowAlreadyReviewed',
     })
 
     mockPrisma.importRow.findFirst.mockResolvedValue(expenseRow)
@@ -358,6 +367,7 @@ describe('reviewImportRowForUser', () => {
     expect(await reviewImportRowForUser(USER, 'row-1', { action: 'confirm', categoryId: 'cat-1' })).toEqual({
       ok: false,
       error: 'This row has already been reviewed',
+      code: 'importRowAlreadyReviewed',
     })
     expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
   })
@@ -447,7 +457,7 @@ describe('undoImportBatchForUser', () => {
 
   it('refuses another user’s batch', async () => {
     mockPrisma.importBatch.findFirst.mockResolvedValue(null)
-    expect(await undoImportBatchForUser(USER, 'batch-x')).toEqual({ ok: false, error: 'Import not found or access denied' })
+    expect(await undoImportBatchForUser(USER, 'batch-x')).toEqual({ ok: false, error: 'Import not found or access denied', code: 'importNotFound' })
     expect(mockPrisma.importBatch.delete).not.toHaveBeenCalled()
   })
 
@@ -559,7 +569,7 @@ describe('categorisation rules on import', () => {
     mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat-food' })
     expect(
       await reviewImportRowForUser(USER, 'row-1', { action: 'confirm', categoryId: 'cat-food', learnRule: { pattern: 'ab' } })
-    ).toEqual({ ok: false, error: 'The rule needs at least 3 characters' })
+    ).toEqual({ ok: false, error: 'The rule needs at least 3 characters', code: 'rulePatternTooShort' })
     expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
 
     mockPrisma.importRow.findFirst.mockResolvedValue({
@@ -618,6 +628,7 @@ describe('recategorizeImportRowForUser', () => {
     expect(await recategorizeImportRowForUser(USER, 'row-1', { categoryId: 'foreign' })).toEqual({
       ok: false,
       error: 'Category not found or access denied',
+      code: 'categoryNotFound',
     })
     expect(mockPrisma.transaction.update).not.toHaveBeenCalled()
   })
@@ -644,11 +655,11 @@ describe('rule management', () => {
     expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: ' wolt ', categoryId: 'c2' })).toEqual({ ok: true, data: undefined })
     expect(mockPrisma.categoryRule.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: { pattern: 'WOLT', categoryId: 'c2' } })
 
-    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: 'x' })).toEqual({ ok: false, error: 'The rule needs at least 3 characters' })
+    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: 'x' })).toEqual({ ok: false, error: 'The rule needs at least 3 characters', code: 'rulePatternTooShort' })
     mockPrisma.categoryRule.update.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' })
     )
-    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: 'SPAR' })).toEqual({ ok: false, error: 'A rule with this pattern already exists' })
+    expect(await updateCategoryRuleForUser(USER, 'r1', { pattern: 'SPAR' })).toEqual({ ok: false, error: 'A rule with this pattern already exists', code: 'ruleExists' })
   })
 
   it('deletes only an owned rule', async () => {
@@ -690,6 +701,6 @@ describe('getImportBatchForUser', () => {
 
   it('refuses another user’s batch', async () => {
     mockPrisma.importBatch.findFirst.mockResolvedValue(null)
-    expect(await getImportBatchForUser(USER, 'bx')).toEqual({ ok: false, error: 'Import not found or access denied' })
+    expect(await getImportBatchForUser(USER, 'bx')).toEqual({ ok: false, error: 'Import not found or access denied', code: 'importNotFound' })
   })
 })

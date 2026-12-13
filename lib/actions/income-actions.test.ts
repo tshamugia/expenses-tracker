@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockAuth, mockPrisma, mockContext, mockAccrue, mockRegeneratePlan } = vi.hoisted(() => ({
+const { mockAuth, mockPrisma, mockContext, mockAccrue, mockRegeneratePlan, mockGetLocale } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
+  mockGetLocale: vi.fn(),
   mockAccrue: vi.fn(),
   mockRegeneratePlan: vi.fn(),
   mockPrisma: {
@@ -35,6 +36,9 @@ vi.mock('@/lib/services/income-accrual', () => ({
 vi.mock('@/lib/services/plan-generation', () => ({
   regenerateCurrentPlan: mockRegeneratePlan,
 }))
+vi.mock('next-intl/server', () => ({ getLocale: mockGetLocale }))
+
+import ka from '@/messages/ka.json'
 
 import {
   archiveIncomeSource,
@@ -61,6 +65,7 @@ const makeSource = (overrides = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockGetLocale.mockRejectedValue(new Error('No request scope'))
   mockAuth.mockResolvedValue({ user: { id: USER_ID } })
   mockContext.mockResolvedValue({ defaultCurrency: 'GEL', usdRate: null, eurRate: null })
   mockAccrue.mockResolvedValue(0)
@@ -333,5 +338,47 @@ describe('getIncomeOverview', () => {
     const result = await getIncomeOverview()
 
     expect(result.data?.forecast.stableTotal).toBe(3500)
+  })
+})
+
+describe('income Server Actions return messages in the request locale', () => {
+  beforeEach(() => mockGetLocale.mockResolvedValue('ka'))
+
+  it('translates a validation error from the shared service into Georgian', async () => {
+    const result = await createIncomeSource({ name: 'ხელფასი', type: 'STABLE' })
+    expect(result).toEqual({ success: false, error: ka.ActionMessages.stableNeedsAmount })
+    expect(mockPrisma.incomeSource.create).not.toHaveBeenCalled()
+  })
+
+  it('translates recordIncome rejections', async () => {
+    expect(await recordIncome({ amount: 0 })).toEqual({
+      success: false,
+      error: ka.ActionMessages.amountPositive,
+    })
+
+    mockPrisma.incomeSource.findFirst.mockResolvedValue(makeSource({ type: 'STABLE' }))
+    expect(await recordIncome({ amount: 3500, incomeSourceId: 'src-1' })).toEqual({
+      success: false,
+      error: ka.ActionMessages.stableIncomeAutomatic,
+    })
+  })
+
+  it('translates Unauthorized and the unexpected-error fallback', async () => {
+    mockAuth.mockResolvedValueOnce(null)
+    expect(await getIncomeOverview()).toEqual({ success: false, error: ka.ActionMessages.unauthorized })
+
+    mockPrisma.incomeSource.findFirst.mockRejectedValue(new Error('db down'))
+    expect(await archiveIncomeSource('src-1')).toEqual({
+      success: false,
+      error: ka.ActionMessages.incomeSourceUpdateFailed,
+    })
+  })
+
+  it('keeps the English text for English users', async () => {
+    mockGetLocale.mockResolvedValue('en')
+    expect(await recordIncome({ amount: 0 })).toEqual({
+      success: false,
+      error: 'Amount must be greater than zero',
+    })
   })
 })

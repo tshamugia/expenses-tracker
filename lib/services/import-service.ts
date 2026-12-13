@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db/prisma'
 import { ACCRUAL_KEY_PREFIX } from '@/lib/services/income-accrual'
-import { fail, ok, OutcomeError, type Outcome } from '@/lib/services/outcome'
+import { fail, ok, OutcomeError, type Failure, type Outcome } from '@/lib/services/outcome'
 import { SUPPORTED_CURRENCIES } from '@/lib/services/quick-add'
 import { getDefaultCurrency } from '@/lib/services/spend-status-service'
 import { categorize, normalizePattern } from '@/lib/services/statement-import/categorizer'
@@ -52,11 +52,15 @@ const HISTORY_LIMIT = 50
 /** Ledger entries a statement line may repeat (and be linked to). */
 const LINKABLE_SOURCES = ['MANUAL', 'CLAUDE', 'AUTO'] as const
 
-const READ_ERRORS: Record<Exclude<ReadOutcome, { ok: true }>['error'], string> = {
-  empty: 'The file has no statement rows',
-  unreadable: 'The file could not be read',
-  unsupported: 'Upload a CSV or XLSX file (save an old .xls statement as .xlsx first)',
-  tooLarge: 'The file is too large (at most 1 MB and 2000 rows)',
+const READ_ERRORS: Record<Exclude<ReadOutcome, { ok: true }>['error'], () => Failure> = {
+  empty: () => fail('The file has no statement rows', 'statementEmpty'),
+  unreadable: () => fail('The file could not be read', 'statementUnreadable'),
+  unsupported: () =>
+    fail(
+      'Upload a CSV or XLSX file (save an old .xls statement as .xlsx first)',
+      'statementUnsupported'
+    ),
+  tooLarge: () => fail('The file is too large (at most 1 MB and 2000 rows)', 'statementTooLarge'),
 }
 
 function cleanFileName(name: string): string {
@@ -70,7 +74,7 @@ export async function previewStatementForUser(
   bytes: Uint8Array
 ): Promise<Outcome<StatementPreview>> {
   const read = await readStatementFile(fileName, bytes)
-  if (!read.ok) return fail(READ_ERRORS[read.error])
+  if (!read.ok) return READ_ERRORS[read.error]()
   const { table } = read
 
   const preset = detectParser(table)
@@ -113,26 +117,30 @@ export async function importStatementForUser(
   input: ImportStatementInput
 ): Promise<Outcome<ImportSummary>> {
   const read = await readStatementFile(input.fileName, input.bytes)
-  if (!read.ok) return fail(READ_ERRORS[read.error])
+  if (!read.ok) return READ_ERRORS[read.error]()
   const { table } = read
 
   let source = CSV_PARSER_ID
   let mapping: ColumnMapping | null = input.mapping ?? null
   if (input.bank && input.bank !== CSV_PARSER_ID) {
     const preset = PRESET_PARSERS.find((p) => p.id === input.bank)
-    if (!preset) return fail('Unknown bank format')
+    if (!preset) return fail('Unknown bank format', 'unknownBankFormat')
     source = preset.id
     // The user may have corrected the preset's mapping on the upload screen
     mapping = mapping ?? preset.mapping(table)
-    if (!mapping) return fail('The file does not match this bank format — map the columns yourself')
+    if (!mapping) {
+      return fail('The file does not match this bank format — map the columns yourself', 'bankFormatMismatch')
+    }
   }
-  if (!mapping) return fail('Choose which columns hold the date, amount and description')
+  if (!mapping) {
+    return fail('Choose which columns hold the date, amount and description', 'chooseMappingColumns')
+  }
   const mappingError = validateMapping(mapping, table.headers.length)
-  if (mappingError) return fail(mappingError)
+  if (mappingError) return fail(mappingError.error, mappingError.code)
 
   const currency = input.currency || (await getDefaultCurrency(userId))
   if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) {
-    return fail('Unsupported currency')
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
 
   const { rows, skipped } = parseWithMapping(table, mapping, source, {
@@ -140,7 +148,10 @@ export async function importStatementForUser(
     supportedCurrencies: SUPPORTED_CURRENCIES,
   })
   if (rows.length === 0) {
-    return fail('No transactions could be read from the file — check the column mapping')
+    return fail(
+      'No transactions could be read from the file — check the column mapping',
+      'noTransactionsRead'
+    )
   }
 
   const externalIds = rows.map((r) => r.externalId)
@@ -325,7 +336,7 @@ export async function getImportBatchForUser(
     where: { id: batchId, userId },
     include: { rows: { orderBy: [{ date: 'asc' }, { id: 'asc' }] } },
   })
-  if (!batch) return fail('Import not found or access denied')
+  if (!batch) return fail('Import not found or access denied', 'importNotFound')
 
   const duplicateIds = [
     ...new Set(batch.rows.map((r) => r.possibleDuplicateId).filter((id): id is string => !!id)),
@@ -391,6 +402,7 @@ export async function getImportBatchForUser(
 }
 
 const ALREADY_REVIEWED = 'This row has already been reviewed'
+const ALREADY_REVIEWED_CODE = 'importRowAlreadyReviewed' as const
 
 type Tx = Prisma.TransactionClient
 
@@ -404,7 +416,7 @@ async function claimRow(
     where: { id: rowId, status: 'NEEDS_REVIEW' },
     data,
   })
-  if (count === 0) throw new OutcomeError(ALREADY_REVIEWED)
+  if (count === 0) throw new OutcomeError(ALREADY_REVIEWED, ALREADY_REVIEWED_CODE)
 }
 
 /** REVIEW_NEEDED while any row waits in the queue, else COMPLETED. */
@@ -420,7 +432,7 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
 }
 
-const PATTERN_TOO_SHORT = 'The rule needs at least 3 characters'
+const PATTERN_TOO_SHORT = () => fail('The rule needs at least 3 characters', 'rulePatternTooShort')
 
 /**
  * Remember "descriptions containing `pattern` go to `categoryId`". An
@@ -457,8 +469,8 @@ export async function reviewImportRowForUser(
 ): Promise<Outcome<{ transactionId: string | null }>> {
   // SECURITY: the row's batch must belong to the user
   const row = await prisma.importRow.findFirst({ where: { id: rowId, batch: { userId } } })
-  if (!row) return fail('Import row not found or access denied')
-  if (row.status !== 'NEEDS_REVIEW') return fail(ALREADY_REVIEWED)
+  if (!row) return fail('Import row not found or access denied', 'importRowNotFound')
+  if (row.status !== 'NEEDS_REVIEW') return fail(ALREADY_REVIEWED, ALREADY_REVIEWED_CODE)
 
   const amount = Number(row.amount)
   const type = amount < 0 ? 'EXPENSE' : 'INCOME'
@@ -476,11 +488,13 @@ export async function reviewImportRowForUser(
       const existing = await prisma.transaction.findFirst({
         where: { id: input.transactionId, userId },
       })
-      if (!existing) return fail('Transaction not found or access denied')
+      if (!existing) return fail('Transaction not found or access denied', 'transactionNotFound')
       if (!(LINKABLE_SOURCES as readonly string[]).includes(existing.entrySource)) {
-        return fail('Only a transaction you entered yourself can be linked')
+        return fail('Only a transaction you entered yourself can be linked', 'onlyManualLinkable')
       }
-      if (existing.type !== type) return fail('The transaction is not of the same type')
+      if (existing.type !== type) {
+        return fail('The transaction is not of the same type', 'transactionTypeMismatch')
+      }
 
       await prisma.$transaction(async (tx) => {
         await claimRow(tx, row.id, { status: 'CONFIRMED', transactionId: existing.id })
@@ -499,24 +513,24 @@ export async function reviewImportRowForUser(
     let categoryId: string | null = null
     let incomeSourceId: string | null = null
     if (type === 'EXPENSE') {
-      if (!input.categoryId) return fail('Choose a category')
+      if (!input.categoryId) return fail('Choose a category', 'chooseCategory')
       const category = await prisma.category.findFirst({ where: { id: input.categoryId, userId } })
-      if (!category) return fail('Category not found or access denied')
+      if (!category) return fail('Category not found or access denied', 'categoryNotFound')
       categoryId = category.id
     } else if (input.incomeSourceId) {
       const source = await prisma.incomeSource.findFirst({
         where: { id: input.incomeSourceId, userId },
       })
-      if (!source) return fail('Income source not found or access denied')
+      if (!source) return fail('Income source not found or access denied', 'incomeSourceNotFound')
       if (source.type === 'STABLE') {
-        return fail('Stable income is recorded automatically every month')
+        return fail('Stable income is recorded automatically every month', 'stableIncomeAutomatic')
       }
       incomeSourceId = source.id
     }
-    if (input.date !== undefined && isNaN(input.date.getTime())) return fail('Invalid date')
+    if (input.date !== undefined && isNaN(input.date.getTime())) return fail('Invalid date', 'invalidDate')
     const description = (input.description?.trim() || row.description).slice(0, 500)
     const pattern = type === 'EXPENSE' && input.learnRule ? normalizePattern(input.learnRule.pattern) : null
-    if (type === 'EXPENSE' && input.learnRule && !pattern) return fail(PATTERN_TOO_SHORT)
+    if (type === 'EXPENSE' && input.learnRule && !pattern) return PATTERN_TOO_SHORT()
 
     const transaction = await prisma.$transaction(async (tx) => {
       await claimRow(tx, row.id, { status: 'CONFIRMED', categoryId })
@@ -541,7 +555,7 @@ export async function reviewImportRowForUser(
     if (pattern && categoryId) await learnRule(userId, pattern, categoryId)
     return ok({ transactionId: transaction.id })
   } catch (error) {
-    if (error instanceof OutcomeError) return fail(error.message)
+    if (error instanceof OutcomeError) return fail(error.message, error.code, error.values)
     if (isUniqueViolation(error)) {
       // Another import (or a link) put this line into the ledger meanwhile
       await prisma.$transaction(async (tx) => {
@@ -551,7 +565,10 @@ export async function reviewImportRowForUser(
         })
         await refreshBatchStatus(tx, row.batchId)
       })
-      return fail('This transaction is already in your ledger; the row was marked as a duplicate')
+      return fail(
+        'This transaction is already in your ledger; the row was marked as a duplicate',
+        'alreadyInLedger'
+      )
     }
     throw error
   }
@@ -573,7 +590,7 @@ export async function undoImportBatchForUser(
       rows: { where: { transactionId: { not: null } }, select: { transactionId: true, externalId: true } },
     },
   })
-  if (!batch) return fail('Import not found or access denied')
+  if (!batch) return fail('Import not found or access denied', 'importNotFound')
 
   const rowExternalId = new Map(batch.rows.map((r) => [r.transactionId!, r.externalId]))
   const transactions =
@@ -595,7 +612,8 @@ export async function undoImportBatchForUser(
     ])
     if (contributions > 0 || installments > 0) {
       return fail(
-        'Some imported transactions are used by a goal or a debt payment; remove those first'
+        'Some imported transactions are used by a goal or a debt payment; remove those first',
+        'importUsedByGoalOrDebt'
       )
     }
   }
@@ -628,20 +646,26 @@ export async function recategorizeImportRowForUser(
   input: RecategorizeRowInput
 ): Promise<Outcome<void>> {
   const row = await prisma.importRow.findFirst({ where: { id: rowId, batch: { userId } } })
-  if (!row) return fail('Import row not found or access denied')
+  if (!row) return fail('Import row not found or access denied', 'importRowNotFound')
   if (!row.transactionId || (row.status !== 'AUTO_CATEGORIZED' && row.status !== 'CONFIRMED')) {
-    return fail('Only an imported expense in the ledger can be re-categorised')
+    return fail(
+      'Only an imported expense in the ledger can be re-categorised',
+      'onlyImportedExpenseRecategorize'
+    )
   }
   const transaction = await prisma.transaction.findFirst({
     where: { id: row.transactionId, userId },
   })
   if (!transaction || transaction.entrySource !== 'IMPORT' || transaction.type !== 'EXPENSE') {
-    return fail('Only an imported expense in the ledger can be re-categorised')
+    return fail(
+      'Only an imported expense in the ledger can be re-categorised',
+      'onlyImportedExpenseRecategorize'
+    )
   }
   const category = await prisma.category.findFirst({ where: { id: input.categoryId, userId } })
-  if (!category) return fail('Category not found or access denied')
+  if (!category) return fail('Category not found or access denied', 'categoryNotFound')
   const pattern = input.learnRule ? normalizePattern(input.learnRule.pattern) : null
-  if (input.learnRule && !pattern) return fail(PATTERN_TOO_SHORT)
+  if (input.learnRule && !pattern) return PATTERN_TOO_SHORT()
 
   await prisma.$transaction(async (tx) => {
     await tx.transaction.update({ where: { id: transaction.id }, data: { categoryId: category.id } })
@@ -676,15 +700,15 @@ export async function updateCategoryRuleForUser(
   input: { pattern?: string; categoryId?: string }
 ): Promise<Outcome<void>> {
   const rule = await prisma.categoryRule.findFirst({ where: { id, userId } })
-  if (!rule) return fail('Rule not found or access denied')
+  if (!rule) return fail('Rule not found or access denied', 'ruleNotFound')
   let pattern: string | undefined
   if (input.pattern !== undefined) {
     pattern = normalizePattern(input.pattern) ?? undefined
-    if (!pattern) return fail(PATTERN_TOO_SHORT)
+    if (!pattern) return PATTERN_TOO_SHORT()
   }
   if (input.categoryId !== undefined) {
     const category = await prisma.category.findFirst({ where: { id: input.categoryId, userId } })
-    if (!category) return fail('Category not found or access denied')
+    if (!category) return fail('Category not found or access denied', 'categoryNotFound')
   }
   try {
     await prisma.categoryRule.update({
@@ -692,7 +716,7 @@ export async function updateCategoryRuleForUser(
       data: { pattern, categoryId: input.categoryId },
     })
   } catch (error) {
-    if (isUniqueViolation(error)) return fail('A rule with this pattern already exists')
+    if (isUniqueViolation(error)) return fail('A rule with this pattern already exists', 'ruleExists')
     throw error
   }
   return ok(undefined)
@@ -701,6 +725,6 @@ export async function updateCategoryRuleForUser(
 /** Forget a rule; rows it categorised keep their category. */
 export async function deleteCategoryRuleForUser(userId: string, id: string): Promise<Outcome<void>> {
   const { count } = await prisma.categoryRule.deleteMany({ where: { id, userId } })
-  if (count === 0) return fail('Rule not found or access denied')
+  if (count === 0) return fail('Rule not found or access denied', 'ruleNotFound')
   return ok(undefined)
 }

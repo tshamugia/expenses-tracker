@@ -141,7 +141,7 @@ describe('recordDebtPaymentForUser — entrySource', () => {
 
     const result = await recordDebtPaymentForUser(USER_ID, 'item-1')
 
-    expect(result).toEqual({ ok: false, error: 'Installment is already paid' })
+    expect(result).toEqual({ ok: false, error: 'Installment is already paid', code: 'installmentAlreadyPaid' })
     expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
     expect(mockPrisma.debtScheduleItem.update).not.toHaveBeenCalled()
   })

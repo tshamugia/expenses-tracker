@@ -42,19 +42,22 @@ beforeEach(() => {
 
 describe('createCategoryForUser', () => {
   it('validates name, colour, kind and limit before touching the DB', async () => {
-    expect(await createCategoryForUser(USER, { categoryName: '   ' })).toEqual({ ok: false, error: 'Category name is required' })
+    expect(await createCategoryForUser(USER, { categoryName: '   ' })).toEqual({ ok: false, error: 'Category name is required', code: 'categoryNameRequired' })
     expect((await createCategoryForUser(USER, { categoryName: 'x'.repeat(51) })).ok).toBe(false)
     expect(await createCategoryForUser(USER, { categoryName: 'Food', color: 'green' })).toEqual({
       ok: false,
       error: 'Color must be a hex value like #3b82f6',
+      code: 'categoryColorInvalid',
     })
     expect(await createCategoryForUser(USER, { categoryName: 'Food', kind: 'OTHER' as never })).toEqual({
       ok: false,
       error: 'Kind must be FIXED or VARIABLE',
+      code: 'categoryKindInvalid',
     })
     expect(await createCategoryForUser(USER, { categoryName: 'Food', monthlyLimit: 0 })).toEqual({
       ok: false,
       error: 'Limit must be greater than zero',
+      code: 'categoryLimitPositive',
     })
     expect(mockPrisma.category.create).not.toHaveBeenCalled()
   })
@@ -62,7 +65,7 @@ describe('createCategoryForUser', () => {
   it('rejects a duplicate name (case-insensitive, per user)', async () => {
     mockPrisma.category.findFirst.mockResolvedValue(row())
     const r = await createCategoryForUser(USER, { categoryName: 'food' })
-    expect(r).toEqual({ ok: false, error: 'A category with this name already exists' })
+    expect(r).toEqual({ ok: false, error: 'A category with this name already exists', code: 'categoryExists' })
     expect(mockPrisma.category.findFirst).toHaveBeenCalledWith({
       where: { userId: USER, categoryName: { equals: 'food', mode: 'insensitive' } },
     })
@@ -101,7 +104,7 @@ describe('updateCategoryForUser', () => {
   it('rejects renaming onto another existing category', async () => {
     mockPrisma.category.findFirst.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ id: 'c2', categoryName: 'Transport' }))
     const r = await updateCategoryForUser(USER, 'c1', { categoryName: 'transport' })
-    expect(r).toEqual({ ok: false, error: 'A category with this name already exists' })
+    expect(r).toEqual({ ok: false, error: 'A category with this name already exists', code: 'categoryExists' })
     expect(mockPrisma.category.findFirst.mock.calls[1][0].where.NOT).toEqual({ id: 'c1' })
   })
 
@@ -120,7 +123,7 @@ describe('updateCategoryForUser', () => {
 
   it('validates the new limit', async () => {
     mockPrisma.category.findFirst.mockResolvedValue(row())
-    expect(await updateCategoryForUser(USER, 'c1', { monthlyLimit: -5 })).toEqual({ ok: false, error: 'Limit must be greater than zero' })
+    expect(await updateCategoryForUser(USER, 'c1', { monthlyLimit: -5 })).toEqual({ ok: false, error: 'Limit must be greater than zero', code: 'categoryLimitPositive' })
   })
 })
 
@@ -138,6 +141,7 @@ describe('limit currency', () => {
     expect(await createCategoryForUser(USER, { categoryName: 'X', monthlyLimit: 1, limitCurrency: 'BTC' })).toEqual({
       ok: false,
       error: 'Unsupported currency',
+      code: 'unsupportedCurrency',
     })
   })
 
