@@ -10,6 +10,7 @@
  */
 
 import { auth } from '@/auth'
+import { actionFailure, localizeActionResult } from '@/i18n/action-messages'
 import {
   createExpenseForUser,
   deleteExpenseForUser,
@@ -28,8 +29,6 @@ import type {
 
 export type { ActionResult, CreateExpenseInput, UpdateExpenseInput }
 
-const UNAUTHORIZED = { success: false as const, error: 'Unauthorized' }
-
 async function sessionUserId(): Promise<string | null> {
   const session = await auth()
   return session?.user?.id ?? null
@@ -39,8 +38,8 @@ export async function createExpense(
   input: CreateExpenseInput
 ): Promise<ActionResult<SerializedExpenseWithPayments>> {
   const userId = await sessionUserId()
-  if (!userId) return UNAUTHORIZED
-  return createExpenseForUser(userId, input)
+  if (!userId) return await actionFailure('unauthorized')
+  return localizeActionResult(await createExpenseForUser(userId, input))
 }
 
 export async function updateExpense(
@@ -48,22 +47,22 @@ export async function updateExpense(
   input: UpdateExpenseInput
 ): Promise<ActionResult<SerializedExpenseWithPayments>> {
   const userId = await sessionUserId()
-  if (!userId) return UNAUTHORIZED
-  return updateExpenseForUser(userId, id, input)
+  if (!userId) return await actionFailure('unauthorized')
+  return localizeActionResult(await updateExpenseForUser(userId, id, input))
 }
 
 export async function deleteExpense(id: string): Promise<ActionResult<void>> {
   const userId = await sessionUserId()
-  if (!userId) return UNAUTHORIZED
-  return deleteExpenseForUser(userId, id)
+  if (!userId) return await actionFailure('unauthorized')
+  return localizeActionResult(await deleteExpenseForUser(userId, id))
 }
 
 export async function markExpensePaid(
   expenseId: string
 ): Promise<ActionResult<SerializedExpenseWithPayments>> {
   const userId = await sessionUserId()
-  if (!userId) return UNAUTHORIZED
-  return markExpensePaidForUser(userId, expenseId)
+  if (!userId) return await actionFailure('unauthorized')
+  return localizeActionResult(await markExpensePaidForUser(userId, expenseId))
 }
 
 /** Skip the current occurrence of a recurring bill (no ledger entry). */
@@ -71,14 +70,14 @@ export async function skipExpensePayment(
   expenseId: string
 ): Promise<ActionResult<SerializedExpenseWithPayments>> {
   const userId = await sessionUserId()
-  if (!userId) return UNAUTHORIZED
-  return skipExpensePaymentForUser(userId, expenseId)
+  if (!userId) return await actionFailure('unauthorized')
+  return localizeActionResult(await skipExpensePaymentForUser(userId, expenseId))
 }
 
 export async function getExpenses(): Promise<
   ActionResult<SerializedExpenseWithRelations[]>
 > {
   const userId = await sessionUserId()
-  if (!userId) return UNAUTHORIZED
-  return getExpensesForUser(userId)
+  if (!userId) return await actionFailure('unauthorized')
+  return localizeActionResult(await getExpensesForUser(userId))
 }

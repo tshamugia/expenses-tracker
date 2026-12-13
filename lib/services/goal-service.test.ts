@@ -128,7 +128,7 @@ describe('withdrawFromGoalForUser — concurrency', () => {
 
     const result = await withdrawFromGoalForUser(USER_ID, 'goal-1', { amount: 400, reason: 'car repair' })
 
-    expect(result).toEqual({ ok: false, error: 'Cannot withdraw more than the saved amount' })
+    expect(result).toEqual({ ok: false, error: 'Cannot withdraw more than the saved amount', code: 'withdrawExceedsSaved' })
     expect(mockPrisma.transaction.create).not.toHaveBeenCalled()
     expect(mockPrisma.goalContribution.create).not.toHaveBeenCalled()
   })
@@ -178,7 +178,7 @@ describe('contributeToGoalForUser — goal status', () => {
 
     const result = await contributeToGoalForUser(USER_ID, 'goal-1', { amount: 200 })
 
-    expect(result).toEqual({ ok: false, error: 'Archived goals do not accept contributions' })
+    expect(result).toEqual({ ok: false, error: 'Archived goals do not accept contributions', code: 'archivedGoalNoContributions' })
     expect(mockPrisma.$transaction).not.toHaveBeenCalled()
   })
 

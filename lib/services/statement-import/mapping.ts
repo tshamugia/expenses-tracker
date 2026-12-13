@@ -143,17 +143,33 @@ export function guessMapping(headers: string[]): ColumnMapping {
   }
 }
 
+/** Why a mapping cannot be used: the English text plus its ActionMessages key. */
+export interface MappingProblem {
+  error: string
+  code:
+    | 'mappingColumnOutOfRange'
+    | 'mappingChooseDate'
+    | 'mappingChooseDescription'
+    | 'mappingChooseAmount'
+}
+
+const problem = (error: string, code: MappingProblem['code']): MappingProblem => ({ error, code })
+
 /** Why a mapping cannot be used, or null when it is complete and in range. */
-export function validateMapping(mapping: ColumnMapping, headerCount: number): string | null {
+export function validateMapping(mapping: ColumnMapping, headerCount: number): MappingProblem | null {
   const inRange = (i: number | null | undefined) =>
     i === null || i === undefined || (Number.isInteger(i) && i >= 0 && i < headerCount)
   const fields = [mapping.date, mapping.description, mapping.amount, mapping.debit, mapping.credit, mapping.currency, mapping.externalId, mapping.account]
-  if (!fields.every(inRange)) return 'Column out of range'
-  if (!Number.isInteger(mapping.date)) return 'Choose the date column'
-  if (!Number.isInteger(mapping.description)) return 'Choose the description column'
+  if (!fields.every(inRange)) return problem('Column out of range', 'mappingColumnOutOfRange')
+  if (!Number.isInteger(mapping.date)) return problem('Choose the date column', 'mappingChooseDate')
+  if (!Number.isInteger(mapping.description)) {
+    return problem('Choose the description column', 'mappingChooseDescription')
+  }
   const hasAmount = Number.isInteger(mapping.amount)
   const hasPair = Number.isInteger(mapping.debit) || Number.isInteger(mapping.credit)
-  if (!hasAmount && !hasPair) return 'Choose the amount column (or the debit/credit columns)'
+  if (!hasAmount && !hasPair) {
+    return problem('Choose the amount column (or the debit/credit columns)', 'mappingChooseAmount')
+  }
   return null
 }
 

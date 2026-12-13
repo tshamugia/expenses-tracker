@@ -30,26 +30,26 @@ export async function updateTransactionForUser(
 ): Promise<Outcome<SerializedTransaction>> {
   // SECURITY: verify ownership
   const existing = await prisma.transaction.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Transaction not found or access denied')
+  if (!existing) return fail('Transaction not found or access denied', 'transactionNotFound')
 
   if (input.amount !== undefined && (!Number.isFinite(input.amount) || input.amount <= 0)) {
-    return fail('Amount must be greater than zero')
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
   if (
     input.currency !== undefined &&
     !(SUPPORTED_CURRENCIES as readonly string[]).includes(input.currency)
   ) {
-    return fail('Unsupported currency')
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
   if (input.date !== undefined && isNaN(input.date.getTime())) {
-    return fail('Invalid date')
+    return fail('Invalid date', 'invalidDate')
   }
 
   if (input.categoryId) {
     const category = await prisma.category.findFirst({
       where: { id: input.categoryId, userId },
     })
-    if (!category) return fail('Category not found or access denied')
+    if (!category) return fail('Category not found or access denied', 'categoryNotFound')
   }
 
   const transaction = await prisma.transaction.update({
@@ -79,7 +79,7 @@ export async function updateTransactionForUser(
 export async function deleteTransactionForUser(userId: string, id: string): Promise<Outcome<void>> {
   // SECURITY: verify ownership
   const existing = await prisma.transaction.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Transaction not found or access denied')
+  if (!existing) return fail('Transaction not found or access denied', 'transactionNotFound')
 
   const [scheduleItems, contributions] = await Promise.all([
     prisma.debtScheduleItem.findMany({
@@ -111,7 +111,8 @@ export async function deleteTransactionForUser(userId: string, id: string): Prom
     const savedAfter = roundMoney(Number(agg._sum.amount ?? 0) - removed)
     if (savedAfter < 0) {
       return fail(
-        'This transaction funded a goal that has since been withdrawn from; it cannot be deleted'
+        'This transaction funded a goal that has since been withdrawn from; it cannot be deleted',
+        'transactionFundedWithdrawnGoal'
       )
     }
     const goal = contributions.find((c) => c.goalId === goalId)!.goal

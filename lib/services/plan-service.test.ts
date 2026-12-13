@@ -80,11 +80,11 @@ describe('regeneratePlanForUser', () => {
 describe('confirmPlanForUser', () => {
   it("rejects a foreign plan and a closed month", async () => {
     mockPrisma.monthlyPlan.findFirst.mockResolvedValue(null)
-    expect(await confirmPlanForUser(USER, 'plan-1', [], NOW)).toEqual({ ok: false, error: 'Plan not found or access denied' })
+    expect(await confirmPlanForUser(USER, 'plan-1', [], NOW)).toEqual({ ok: false, error: 'Plan not found or access denied', code: 'planNotFound' })
     expect(mockPrisma.monthlyPlan.findFirst).toHaveBeenCalledWith({ where: { id: 'plan-1', userId: USER }, include: { allocations: true } })
 
     mockPrisma.monthlyPlan.findFirst.mockResolvedValue(plan({ status: 'CLOSED' }))
-    expect(await confirmPlanForUser(USER, 'plan-1', [], NOW)).toEqual({ ok: false, error: 'This month is already closed' })
+    expect(await confirmPlanForUser(USER, 'plan-1', [], NOW)).toEqual({ ok: false, error: 'This month is already closed', code: 'monthAlreadyClosed' })
     expect(mockPrisma.$transaction).not.toHaveBeenCalled()
   })
 
@@ -93,10 +93,13 @@ describe('confirmPlanForUser', () => {
     expect(await confirmPlanForUser(USER, 'plan-1', [{ allocationId: 'a-goal', planned: -1 }], NOW)).toEqual({
       ok: false,
       error: 'Adjusted amounts must be zero or greater',
+      code: 'adjustedAmountsNonNegative',
     })
     expect(await confirmPlanForUser(USER, 'plan-1', [{ allocationId: 'foreign', planned: 10 }], NOW)).toEqual({
       ok: false,
       error: 'Allocation foreign does not belong to this plan',
+      code: 'allocationNotInPlan',
+      values: { id: 'foreign' },
     })
     expect(mockPrisma.$transaction).not.toHaveBeenCalled()
   })
@@ -141,7 +144,7 @@ describe('reopenPlanForUser', () => {
 describe('buildClosePreview', () => {
   it('rejects a foreign plan', async () => {
     mockPrisma.monthlyPlan.findFirst.mockResolvedValue(null)
-    expect(await buildClosePreview(USER, 'plan-1')).toEqual({ ok: false, error: 'Plan not found or access denied' })
+    expect(await buildClosePreview(USER, 'plan-1')).toEqual({ ok: false, error: 'Plan not found or access denied', code: 'planNotFound' })
   })
 
   it('assembles plan-vs-actual lines, a verdict and proposed conclusions without writing', async () => {

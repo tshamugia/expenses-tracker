@@ -19,7 +19,7 @@ import {
   simulatePrepaymentForUser,
   updateDebtForUser,
 } from '@/lib/services/debt-service'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import type {
   CreateDebtInput,
   DebtDetail,
@@ -57,18 +57,15 @@ export async function createDebt(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await createDebtForUser(session.user.id, input)
     if (outcome.ok) revalidateDebtPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in createDebt:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create debt',
-    }
+    return await actionFailure('debtCreateFailed')
   }
 }
 
@@ -83,18 +80,15 @@ export async function updateDebt(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await updateDebtForUser(session.user.id, id, input)
     if (outcome.ok) revalidateDebtPages(id)
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in updateDebt:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update debt',
-    }
+    return await actionFailure('debtUpdateFailed')
   }
 }
 
@@ -105,18 +99,15 @@ export async function archiveDebt(id: string): Promise<DebtActionResult<void>> {
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await archiveDebtForUser(session.user.id, id)
     if (outcome.ok) revalidateDebtPages(id)
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in archiveDebt:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to archive debt',
-    }
+    return await actionFailure('debtArchiveFailed')
   }
 }
 
@@ -131,16 +122,13 @@ export async function getDebts(): Promise<DebtActionResult<DebtsOverview>> {
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     const data = await buildDebtsOverview(session.user.id, new Date())
     return { success: true, data }
   } catch (error) {
     console.error('Error in getDebts:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to load debts',
-    }
+    return await actionFailure('debtsLoadFailed')
   }
 }
 
@@ -153,15 +141,12 @@ export async function getDebtDetail(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
-    return toActionResult(await getDebtDetailForUser(session.user.id, id))
+    return await toLocalizedActionResult(await getDebtDetailForUser(session.user.id, id))
   } catch (error) {
     console.error('Error in getDebtDetail:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to load debt',
-    }
+    return await actionFailure('debtLoadFailed')
   }
 }
 
@@ -179,11 +164,11 @@ export async function recordDebtPayment(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await recordDebtPaymentForUser(session.user.id, scheduleItemId, input)
-    if (!outcome.ok) return { success: false, error: outcome.error }
+    if (!outcome.ok) return await toLocalizedActionResult(outcome)
 
     revalidatePath('/debts')
     revalidatePath(`/debts/${outcome.data.debtId}`)
@@ -193,10 +178,7 @@ export async function recordDebtPayment(
     return { success: true, data: { paidOff: outcome.data.paidOff } }
   } catch (error) {
     console.error('Error in recordDebtPayment:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to record payment',
-    }
+    return await actionFailure('debtPaymentFailed')
   }
 }
 
@@ -211,15 +193,12 @@ export async function simulatePrepayment(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
-    return toActionResult(await simulatePrepaymentForUser(session.user.id, debtId, input))
+    return await toLocalizedActionResult(await simulatePrepaymentForUser(session.user.id, debtId, input))
   } catch (error) {
     console.error('Error in simulatePrepayment:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to simulate prepayment',
-    }
+    return await actionFailure('prepaymentSimulateFailed')
   }
 }
 
@@ -234,19 +213,16 @@ export async function applyPrepayment(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await applyPrepaymentForUser(session.user.id, debtId, input)
     if (outcome.ok) {
       revalidateDebtPages(debtId, input.type === 'lump_sum' ? ['/expenses'] : [])
     }
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in applyPrepayment:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to apply prepayment',
-    }
+    return await actionFailure('prepaymentApplyFailed')
   }
 }

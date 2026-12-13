@@ -37,7 +37,7 @@ export async function regeneratePlanForUser(
   const targetMonth = month ?? toMonthKey(now)
   const gen = await generatePlanForUser(userId, targetMonth, now)
   if (gen.skipped || !gen.planId) {
-    return fail('This month is already closed — it can no longer be regenerated')
+    return fail('This month is already closed — it can no longer be regenerated', 'planRegenerateClosed')
   }
   return ok(await buildPlanView(userId, gen.planId, now))
 }
@@ -57,17 +57,23 @@ export async function confirmPlanForUser(
     where: { id: planId, userId },
     include: { allocations: true },
   })
-  if (!plan) return fail('Plan not found or access denied')
-  if (plan.status === 'CLOSED') return fail('This month is already closed')
+  if (!plan) return fail('Plan not found or access denied', 'planNotFound')
+  if (plan.status === 'CLOSED') return fail('This month is already closed', 'monthAlreadyClosed')
 
   for (const a of adjustments) {
     if (!Number.isFinite(a.planned) || a.planned < 0) {
-      return fail('Adjusted amounts must be zero or greater')
+      return fail('Adjusted amounts must be zero or greater', 'adjustedAmountsNonNegative')
     }
   }
   const ownedAllocations = new Set(plan.allocations.map((a) => a.id))
   const unknown = adjustments.find((a) => !ownedAllocations.has(a.allocationId))
-  if (unknown) return fail(`Allocation ${unknown.allocationId} does not belong to this plan`)
+  if (unknown) {
+    return fail(
+      `Allocation ${unknown.allocationId} does not belong to this plan`,
+      'allocationNotInPlan',
+      { id: unknown.allocationId }
+    )
+  }
 
   const adjustmentMap = new Map(adjustments.map((a) => [a.allocationId, roundMoney(a.planned)]))
 
@@ -108,8 +114,8 @@ export async function reopenPlanForUser(userId: string, planId: string): Promise
     where: { id: planId, userId },
     select: { id: true, status: true },
   })
-  if (!plan) return fail('Plan not found or access denied')
-  if (plan.status === 'CLOSED') return fail('This month is already closed')
+  if (!plan) return fail('Plan not found or access denied', 'planNotFound')
+  if (plan.status === 'CLOSED') return fail('This month is already closed', 'monthAlreadyClosed')
 
   await prisma.monthlyPlan.update({
     where: { id: planId },
@@ -127,7 +133,7 @@ export async function buildClosePreview(
     where: { id: planId, userId },
     include: { allocations: true },
   })
-  if (!plan) return fail('Plan not found or access denied')
+  if (!plan) return fail('Plan not found or access denied', 'planNotFound')
 
   const serPlan = serializePlan(plan)
   const allocations = plan.allocations.map(serializeAllocation)

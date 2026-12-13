@@ -20,7 +20,12 @@ import {
   undoImportBatchForUser,
   updateCategoryRuleForUser,
 } from '@/lib/services/import-service'
-import { toActionResult, type ActionResultShape } from '@/lib/services/outcome'
+import {
+  actionFailure,
+  toLocalizedActionResult,
+  type ActionMessageKey,
+} from '@/i18n/action-messages'
+import type { ActionResultShape } from '@/lib/services/outcome'
 import type {
   CategoryRuleItem,
   ColumnMapping,
@@ -33,16 +38,16 @@ import type {
   UndoImportResult,
 } from '@/types/import-types'
 
-const UNAUTHORIZED = { success: false, error: 'Unauthorized' } as const
 
 async function sessionUserId(): Promise<string | null> {
   const session = await auth()
   return session?.user?.id ?? null
 }
 
-function fail(error: unknown, fallback: string): ActionResultShape<never> {
+/** Log an unexpected error and return the translated fallback message. */
+async function fail(error: unknown, fallback: ActionMessageKey): Promise<ActionResultShape<never>> {
   console.error(fallback, error)
-  return { success: false, error: fallback }
+  return await actionFailure(fallback)
 }
 
 async function readUpload(formData: FormData): Promise<{ name: string; bytes: Uint8Array } | null> {
@@ -65,12 +70,12 @@ export async function previewStatement(
 ): Promise<ActionResultShape<StatementPreview>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const upload = await readUpload(formData)
-    if (!upload) return { success: false, error: 'Choose a file' }
-    return toActionResult(await previewStatementForUser(userId, upload.name, upload.bytes))
+    if (!upload) return await actionFailure('chooseFile')
+    return await toLocalizedActionResult(await previewStatementForUser(userId, upload.name, upload.bytes))
   } catch (error) {
-    return fail(error, 'Failed to read the statement')
+    return await fail(error, 'statementReadFailed')
   }
 }
 
@@ -83,9 +88,9 @@ export async function importStatement(
 ): Promise<ActionResultShape<ImportSummary>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const upload = await readUpload(formData)
-    if (!upload) return { success: false, error: 'Choose a file' }
+    if (!upload) return await actionFailure('chooseFile')
 
     let mapping: ColumnMapping | null = null
     const rawMapping = formData.get('mapping')
@@ -93,7 +98,7 @@ export async function importStatement(
       try {
         mapping = JSON.parse(rawMapping) as ColumnMapping
       } catch {
-        return { success: false, error: 'Invalid column mapping' }
+        return await actionFailure('invalidColumnMapping')
       }
     }
     const bank = formData.get('bank')
@@ -107,29 +112,29 @@ export async function importStatement(
       currency: typeof currency === 'string' ? currency : null,
     })
     if (outcome.ok) revalidateImport()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
-    return fail(error, 'Failed to import the statement')
+    return await fail(error, 'statementImportFailed')
   }
 }
 
 export async function getImportHistory(): Promise<ActionResultShape<ImportBatchListItem[]>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     return { success: true, data: await getImportHistoryForUser(userId) }
   } catch (error) {
-    return fail(error, 'Failed to load the import history')
+    return await fail(error, 'importHistoryLoadFailed')
   }
 }
 
 export async function getImportBatch(id: string): Promise<ActionResultShape<ImportBatchDetail>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
-    return toActionResult(await getImportBatchForUser(userId, id))
+    if (!userId) return await actionFailure('unauthorized')
+    return await toLocalizedActionResult(await getImportBatchForUser(userId, id))
   } catch (error) {
-    return fail(error, 'Failed to load the import')
+    return await fail(error, 'importLoadFailed')
   }
 }
 
@@ -140,16 +145,16 @@ export async function reviewImportRow(
 ): Promise<ActionResultShape<{ transactionId: string | null }>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const normalized: ReviewRowInput =
       input.action === 'confirm' && input.date !== undefined
         ? { ...input, date: new Date(input.date) }
         : input
     const outcome = await reviewImportRowForUser(userId, rowId, normalized)
     if (outcome.ok) revalidateImport()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
-    return fail(error, 'Failed to save the row')
+    return await fail(error, 'importRowSaveFailed')
   }
 }
 
@@ -159,12 +164,12 @@ export async function undoImportBatch(
 ): Promise<ActionResultShape<UndoImportResult>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await undoImportBatchForUser(userId, batchId)
     if (outcome.ok) revalidateImport()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
-    return fail(error, 'Failed to undo the import')
+    return await fail(error, 'importUndoFailed')
   }
 }
 
@@ -175,22 +180,22 @@ export async function recategorizeImportRow(
 ): Promise<ActionResultShape<void>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await recategorizeImportRowForUser(userId, rowId, input)
     if (outcome.ok) revalidateImport()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
-    return fail(error, 'Failed to change the category')
+    return await fail(error, 'recategorizeFailed')
   }
 }
 
 export async function getCategoryRules(): Promise<ActionResultShape<CategoryRuleItem[]>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     return { success: true, data: await getCategoryRulesForUser(userId) }
   } catch (error) {
-    return fail(error, 'Failed to load the rules')
+    return await fail(error, 'rulesLoadFailed')
   }
 }
 
@@ -200,23 +205,23 @@ export async function updateCategoryRule(
 ): Promise<ActionResultShape<void>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await updateCategoryRuleForUser(userId, id, input)
     if (outcome.ok) revalidatePath('/import/rules')
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
-    return fail(error, 'Failed to save the rule')
+    return await fail(error, 'ruleSaveFailed')
   }
 }
 
 export async function deleteCategoryRule(id: string): Promise<ActionResultShape<void>> {
   try {
     const userId = await sessionUserId()
-    if (!userId) return UNAUTHORIZED
+    if (!userId) return await actionFailure('unauthorized')
     const outcome = await deleteCategoryRuleForUser(userId, id)
     if (outcome.ok) revalidatePath('/import/rules')
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
-    return fail(error, 'Failed to delete the rule')
+    return await fail(error, 'ruleDeleteFailed')
   }
 }

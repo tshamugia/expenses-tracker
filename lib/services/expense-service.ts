@@ -9,6 +9,7 @@
  * - Transform data for UI consumption
  */
 
+import type { ActionMessageKey } from '@/i18n/action-messages'
 import type { EntrySource } from '@/types/transaction-types'
 import type {
   SerializedExpenseWithPayments,
@@ -60,10 +61,16 @@ export interface UpdateExpenseInput {
   nextDueDate?: Date
 }
 
+/**
+ * `error` is English (what the MCP tools return); `code` optionally names the
+ * ActionMessages key so the Server Action can show it in the user's language.
+ */
 export interface ActionResult<T> {
   success: boolean
   data?: T
   error?: string
+  code?: ActionMessageKey
+  values?: Record<string, string | number>
 }
 
 /**
@@ -95,7 +102,7 @@ export async function createExpenseForUser(
 ): Promise<ActionResult<SerializedExpenseWithPayments>> {
   try {
     if (!(await ownsPaymentCard(userId, input.paymentCardId))) {
-      return { success: false, error: PAYMENT_CARD_NOT_FOUND }
+      return { success: false, error: PAYMENT_CARD_NOT_FOUND, code: 'cardNotFound' }
     }
 
     // No currency given → the user's default currency (Settings)
@@ -181,6 +188,7 @@ export async function createExpenseForUser(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to create expense',
+      code: 'expenseCreateFailed',
     }
   }
 }
@@ -207,11 +215,12 @@ export async function updateExpenseForUser(
       return {
         success: false,
         error: 'Expense not found or access denied',
+        code: 'expenseNotFound',
       }
     }
 
     if (!(await ownsPaymentCard(userId, input.paymentCardId))) {
-      return { success: false, error: PAYMENT_CARD_NOT_FOUND }
+      return { success: false, error: PAYMENT_CARD_NOT_FOUND, code: 'cardNotFound' }
     }
 
     // The current (earliest unpaid) Payment drives reminders and the amount
@@ -315,6 +324,7 @@ export async function updateExpenseForUser(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to update expense',
+      code: 'expenseUpdateFailed',
     }
   }
 }
@@ -340,6 +350,7 @@ export async function deleteExpenseForUser(
       return {
         success: false,
         error: 'Expense not found or access denied',
+        code: 'expenseNotFound',
       }
     }
 
@@ -358,6 +369,7 @@ export async function deleteExpenseForUser(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to delete expense',
+      code: 'expenseDeleteFailed',
     }
   }
 }
@@ -384,6 +396,7 @@ export async function markExpensePaidForUser(
       return {
         success: false,
         error: 'Expense not found or access denied',
+        code: 'expenseNotFound',
       }
     }
 
@@ -399,6 +412,7 @@ export async function markExpensePaidForUser(
       return {
         success: false,
         error: 'No unpaid payment found',
+        code: 'noUnpaidPayment',
       }
     }
 
@@ -444,6 +458,7 @@ export async function markExpensePaidForUser(
       return {
         success: false,
         error: 'This payment is already paid',
+        code: 'paymentAlreadyPaid',
       }
     }
 
@@ -479,6 +494,7 @@ export async function markExpensePaidForUser(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to mark expense as paid',
+      code: 'markPaidFailed',
     }
   }
 }
@@ -499,13 +515,13 @@ export async function skipExpensePaymentForUser(
     })
 
     if (!expense) {
-      return { success: false, error: 'Expense not found or access denied' }
+      return { success: false, error: 'Expense not found or access denied', code: 'expenseNotFound' }
     }
 
     // Only a recurring bill has a "next time" to move on to; a one-off bill is
     // deleted instead
     if (!expense.isRecurring) {
-      return { success: false, error: 'Only a recurring payment can be skipped' }
+      return { success: false, error: 'Only a recurring payment can be skipped', code: 'onlyRecurringSkippable' }
     }
 
     const payment = await prisma.payment.findFirst({
@@ -514,7 +530,7 @@ export async function skipExpensePaymentForUser(
     })
 
     if (!payment) {
-      return { success: false, error: 'No unpaid payment found' }
+      return { success: false, error: 'No unpaid payment found', code: 'noUnpaidPayment' }
     }
 
     // Claimed conditionally, so a payment paid or skipped meanwhile (double
@@ -525,7 +541,7 @@ export async function skipExpensePaymentForUser(
     })
 
     if (count === 0) {
-      return { success: false, error: 'This payment is already paid or skipped' }
+      return { success: false, error: 'This payment is already paid or skipped', code: 'paymentAlreadyPaidOrSkipped' }
     }
 
     // Next occurrence (created if missing) becomes the expense's due date
@@ -551,6 +567,7 @@ export async function skipExpensePaymentForUser(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to skip the payment',
+      code: 'skipPaymentFailed',
     }
   }
 }
@@ -602,6 +619,7 @@ export async function getExpensesForUser(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to fetch expenses',
+      code: 'expensesLoadFailed',
     }
   }
 }

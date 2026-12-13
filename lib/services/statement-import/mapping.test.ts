@@ -56,10 +56,14 @@ describe('validateMapping', () => {
   it('needs a date, a description and an amount (or debit/credit)', () => {
     expect(validateMapping({ date: 0, description: 1, amount: 2 }, 3)).toBeNull()
     expect(validateMapping({ date: 0, description: 1, debit: 2 }, 3)).toBeNull()
-    expect(validateMapping({ date: 0, description: 1 }, 3)).toMatch(/amount/)
-    expect(validateMapping({ date: 0, description: 1, amount: 5 }, 3)).toBe('Column out of range')
-    expect(validateMapping({ date: -1, description: 1, amount: 2 }, 3)).toBe('Column out of range')
-    expect(validateMapping({ date: 0.5 as number, description: 1, amount: 2 }, 3)).toBe('Column out of range')
+    expect(validateMapping({ date: 0, description: 1 }, 3)?.error).toMatch(/amount/)
+    expect(validateMapping({ date: 0, description: 1 }, 3)?.code).toBe('mappingChooseAmount')
+    expect(validateMapping({ date: 0, description: 1, amount: 5 }, 3)?.error).toBe('Column out of range')
+    expect(validateMapping({ date: -1, description: 1, amount: 2 }, 3)?.error).toBe('Column out of range')
+    expect(validateMapping({ date: 0.5 as number, description: 1, amount: 2 }, 3)).toEqual({
+      error: 'Column out of range',
+      code: 'mappingColumnOutOfRange',
+    })
   })
 })
 

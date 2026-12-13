@@ -21,7 +21,7 @@ import {
   withdrawFromGoalForUser,
 } from '@/lib/services/goal-service'
 import { buildGoalsOverview, ensureReserveExists } from '@/lib/services/goal-overview'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import { recalcReserveTargetForUser } from '@/lib/services/reserve-target-service'
 import type {
   ContributeInput,
@@ -54,16 +54,13 @@ export async function ensureEmergencyFund(): Promise<GoalActionResult<void>> {
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     await ensureReserveExists(session.user.id)
     return { success: true }
   } catch (error) {
     console.error('Error in ensureEmergencyFund:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to ensure fund',
-    }
+    return await actionFailure('ensureFundFailed')
   }
 }
 
@@ -78,7 +75,7 @@ export async function createGoal(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await createGoalForUser(session.user.id, input)
@@ -86,13 +83,10 @@ export async function createGoal(
       revalidatePath('/goals')
       revalidatePath('/dashboard')
     }
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in createGoal:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create goal',
-    }
+    return await actionFailure('goalCreateFailed')
   }
 }
 
@@ -107,18 +101,15 @@ export async function approveGoal(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await approveGoalForUser(session.user.id, id)
     if (outcome.ok) revalidateGoalPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in approveGoal:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to approve goal',
-    }
+    return await actionFailure('goalApproveFailed')
   }
 }
 
@@ -133,18 +124,15 @@ export async function updateGoal(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await updateGoalForUser(session.user.id, id, input)
     if (outcome.ok) revalidateGoalPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in updateGoal:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update goal',
-    }
+    return await actionFailure('goalUpdateFailed')
   }
 }
 
@@ -156,18 +144,15 @@ export async function archiveGoal(id: string): Promise<GoalActionResult<void>> {
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await archiveGoalForUser(session.user.id, id)
     if (outcome.ok) revalidateGoalPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in archiveGoal:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to archive goal',
-    }
+    return await actionFailure('goalArchiveFailed')
   }
 }
 
@@ -182,20 +167,17 @@ export async function reorderGoals(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await reorderGoalsForUser(session.user.id, orderedIds)
-    if (!outcome.ok) return { success: false, error: outcome.error }
+    if (!outcome.ok) return await toLocalizedActionResult(outcome)
 
     revalidatePath('/goals')
     return { success: true }
   } catch (error) {
     console.error('Error in reorderGoals:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to reorder goals',
-    }
+    return await actionFailure('goalsReorderFailed')
   }
 }
 
@@ -209,16 +191,13 @@ export async function getGoals(): Promise<GoalActionResult<GoalsOverview>> {
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     const data = await buildGoalsOverview(session.user.id, new Date())
     return { success: true, data }
   } catch (error) {
     console.error('Error in getGoals:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to load goals',
-    }
+    return await actionFailure('goalsLoadFailed')
   }
 }
 
@@ -231,15 +210,12 @@ export async function getGoalDetail(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
-    return toActionResult(await getGoalDetailForUser(session.user.id, id))
+    return await toLocalizedActionResult(await getGoalDetailForUser(session.user.id, id))
   } catch (error) {
     console.error('Error in getGoalDetail:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to load goal',
-    }
+    return await actionFailure('goalLoadFailed')
   }
 }
 
@@ -255,18 +231,15 @@ export async function contributeToGoal(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await contributeToGoalForUser(session.user.id, goalId, input)
     if (outcome.ok) revalidateGoalPages(['/expenses'])
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in contributeToGoal:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to contribute',
-    }
+    return await actionFailure('contributeFailed')
   }
 }
 
@@ -280,18 +253,15 @@ export async function withdrawFromGoal(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await withdrawFromGoalForUser(session.user.id, goalId, input)
     if (outcome.ok) revalidateGoalPages(['/income'])
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in withdrawFromGoal:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to withdraw',
-    }
+    return await actionFailure('withdrawFailed')
   }
 }
 
@@ -307,12 +277,12 @@ export async function recalcReserveTarget(): Promise<
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const result = await recalcReserveTargetForUser(session.user.id)
     if (!result) {
-      return { success: false, error: 'No emergency fund to recompute' }
+      return await actionFailure('noEmergencyFundToRecompute')
     }
 
     revalidatePath('/goals')
@@ -322,10 +292,7 @@ export async function recalcReserveTarget(): Promise<
     }
   } catch (error) {
     console.error('Error in recalcReserveTarget:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to recompute',
-    }
+    return await actionFailure('recomputeFailed')
   }
 }
 
@@ -339,17 +306,14 @@ export async function advanceReserveStage(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await advanceReserveStageForUser(session.user.id, goalId)
     if (outcome.ok) revalidateGoalPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in advanceReserveStage:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to advance stage',
-    }
+    return await actionFailure('advanceStageFailed')
   }
 }

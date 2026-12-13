@@ -11,7 +11,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import prisma from '@/lib/db/prisma'
-import { toActionResult } from '@/lib/services/outcome'
+import { actionFailure, toLocalizedActionResult } from '@/i18n/action-messages'
 import { addExpenseTransaction, type QuickAddResult } from '@/lib/services/quick-add'
 import {
   deleteTransactionForUser,
@@ -42,13 +42,11 @@ export async function quickAddExpense(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const result = await addExpenseTransaction(session.user.id, input)
-    if (!result.ok) {
-      return { success: false, error: result.error }
-    }
+    if (!result.ok) return await toLocalizedActionResult(result)
 
     revalidatePath('/expenses')
     revalidatePath('/dashboard')
@@ -56,10 +54,7 @@ export async function quickAddExpense(
     return { success: true, data: result.data }
   } catch (error) {
     console.error('Error in quickAddExpense:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to add expense',
-    }
+    return await actionFailure('addExpenseFailed')
   }
 }
 
@@ -72,7 +67,7 @@ export async function getTransactions(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
     const userId = session.user.id
 
@@ -124,10 +119,7 @@ export async function getTransactions(
     return { success: true, data: { items, totalCount, page, pageSize } }
   } catch (error) {
     console.error('Error in getTransactions:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to fetch transactions',
-    }
+    return await actionFailure('transactionsLoadFailed')
   }
 }
 
@@ -147,18 +139,15 @@ export async function updateTransaction(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await updateTransactionForUser(session.user.id, id, input)
     if (outcome.ok) revalidateLedgerPages()
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in updateTransaction:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to update transaction',
-    }
+    return await actionFailure('transactionUpdateFailed')
   }
 }
 
@@ -171,7 +160,7 @@ export async function deleteTransaction(
   try {
     const session = await auth()
     if (!session?.user?.id) {
-      return { success: false, error: 'Unauthorized' }
+      return await actionFailure('unauthorized')
     }
 
     const outcome = await deleteTransactionForUser(session.user.id, id)
@@ -182,12 +171,9 @@ export async function deleteTransaction(
       revalidatePath('/goals')
       revalidatePath('/plan')
     }
-    return toActionResult(outcome)
+    return await toLocalizedActionResult(outcome)
   } catch (error) {
     console.error('Error in deleteTransaction:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to delete transaction',
-    }
+    return await actionFailure('transactionDeleteFailed')
   }
 }

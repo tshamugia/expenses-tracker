@@ -7,7 +7,7 @@
  */
 
 import prisma from '@/lib/db/prisma'
-import { fail, ok, type Outcome } from '@/lib/services/outcome'
+import { fail, ok, type Failure, type Outcome } from '@/lib/services/outcome'
 import { getDefaultCurrency } from '@/lib/services/spend-status-service'
 import type { Category } from '@prisma/client'
 import type {
@@ -56,39 +56,45 @@ async function resolveLimitCurrency(
   return limitCurrency ?? (await getDefaultCurrency(userId))
 }
 
-function validateName(raw: string): { name: string } | { error: string } {
+function validateName(raw: string): Outcome<string> {
   const name = raw.trim()
-  if (!name) return { error: 'Category name is required' }
+  if (!name) return fail('Category name is required', 'categoryNameRequired')
   if (name.length > MAX_CATEGORY_NAME_LENGTH) {
-    return { error: `Category name must be less than ${MAX_CATEGORY_NAME_LENGTH} characters` }
+    return fail(
+      `Category name must be less than ${MAX_CATEGORY_NAME_LENGTH} characters`,
+      'categoryNameTooLong',
+      { max: MAX_CATEGORY_NAME_LENGTH }
+    )
   }
-  return { name }
+  return ok(name)
 }
+
+const CATEGORY_EXISTS = () => fail('A category with this name already exists', 'categoryExists')
 
 function validateOptionalFields(input: {
   color?: string
   kind?: CategoryKind
   monthlyLimit?: number | null
   limitCurrency?: string
-}): string | null {
+}): Failure | null {
   if (input.color !== undefined && !HEX_COLOR.test(input.color)) {
-    return 'Color must be a hex value like #3b82f6'
+    return fail('Color must be a hex value like #3b82f6', 'categoryColorInvalid')
   }
   if (input.kind !== undefined && !CATEGORY_KINDS.includes(input.kind)) {
-    return 'Kind must be FIXED or VARIABLE'
+    return fail('Kind must be FIXED or VARIABLE', 'categoryKindInvalid')
   }
   if (
     input.monthlyLimit !== undefined &&
     input.monthlyLimit !== null &&
     (!Number.isFinite(input.monthlyLimit) || input.monthlyLimit <= 0)
   ) {
-    return 'Limit must be greater than zero'
+    return fail('Limit must be greater than zero', 'categoryLimitPositive')
   }
   if (
     input.limitCurrency !== undefined &&
     !(LIMIT_CURRENCIES as readonly string[]).includes(input.limitCurrency)
   ) {
-    return 'Unsupported currency'
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
   return null
 }
@@ -99,20 +105,20 @@ export async function createCategoryForUser(
   input: Omit<CreateCategoryInput, 'userId'>
 ): Promise<Outcome<SerializedCategory>> {
   const named = validateName(input.categoryName)
-  if ('error' in named) return fail(named.error)
+  if (!named.ok) return named
   const fieldError = validateOptionalFields(input)
-  if (fieldError) return fail(fieldError)
+  if (fieldError) return fieldError
 
   const existing = await prisma.category.findFirst({
-    where: { userId, categoryName: { equals: named.name, mode: 'insensitive' } },
+    where: { userId, categoryName: { equals: named.data, mode: 'insensitive' } },
   })
-  if (existing) return fail('A category with this name already exists')
+  if (existing) return CATEGORY_EXISTS()
 
   const monthlyLimit = input.monthlyLimit ?? null
   const category = await prisma.category.create({
     data: {
       userId,
-      categoryName: named.name,
+      categoryName: named.data,
       color: input.color || DEFAULT_CATEGORY_COLOR,
       kind: input.kind ?? 'VARIABLE',
       monthlyLimit,
@@ -131,13 +137,15 @@ export async function updateCategoryForUser(
 ): Promise<Outcome<SerializedCategory>> {
   // SECURITY: verify ownership
   const existing = await prisma.category.findFirst({ where: { id: categoryId, userId } })
-  if (!existing) return fail('Category not found or you do not have permission to edit it')
+  if (!existing) {
+    return fail('Category not found or you do not have permission to edit it', 'categoryEditNotFound')
+  }
 
   let categoryName: string | undefined
   if (input.categoryName !== undefined) {
     const named = validateName(input.categoryName)
-    if ('error' in named) return fail(named.error)
-    categoryName = named.name
+    if (!named.ok) return named
+    categoryName = named.data
 
     // Check for duplicate name (excluding current category)
     const duplicate = await prisma.category.findFirst({
@@ -147,13 +155,13 @@ export async function updateCategoryForUser(
         NOT: { id: categoryId },
       },
     })
-    if (duplicate) return fail('A category with this name already exists')
+    if (duplicate) return CATEGORY_EXISTS()
   }
 
   const fieldError = validateOptionalFields(input)
-  if (fieldError) return fail(fieldError)
+  if (fieldError) return fieldError
   if (input.limitCurrency !== undefined && input.monthlyLimit === undefined && existing.monthlyLimit === null) {
-    return fail('Set a limit to give it a currency')
+    return fail('Set a limit to give it a currency', 'limitCurrencyNeedsLimit')
   }
 
   const categoryUpdate = prisma.category.update({
@@ -195,14 +203,18 @@ export async function deleteCategoryForUser(
 ): Promise<Outcome<void>> {
   // SECURITY: verify ownership
   const category = await prisma.category.findFirst({ where: { id: categoryId, userId } })
-  if (!category) return fail('Category not found or you do not have permission to delete it')
+  if (!category) {
+    return fail('Category not found or you do not have permission to delete it', 'categoryDeleteNotFound')
+  }
 
   const expensesWithCategory = await prisma.expense.count({
     where: { userId, category: category.categoryName },
   })
   if (expensesWithCategory > 0) {
     return fail(
-      `Cannot delete category. ${expensesWithCategory} expense(s) are using this category. Please update or delete those expenses first.`
+      `Cannot delete category. ${expensesWithCategory} expense(s) are using this category. Please update or delete those expenses first.`,
+      'categoryInUse',
+      { count: expensesWithCategory }
     )
   }
 

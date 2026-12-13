@@ -16,7 +16,7 @@ import {
 } from '@/lib/services/goal-withdrawals'
 import { accrueStableIncomeForUser } from '@/lib/services/income-accrual'
 import { computeIncomeForecastForUser } from '@/lib/services/income-forecast-service'
-import { fail, ok, type Outcome } from '@/lib/services/outcome'
+import { fail, ok, type Failure, type Outcome } from '@/lib/services/outcome'
 import { regenerateCurrentPlan } from '@/lib/services/plan-generation'
 import { SUPPORTED_CURRENCIES } from '@/lib/services/quick-add'
 import { getCurrencyContext, type CurrencyContext } from '@/lib/services/spend-status-service'
@@ -50,29 +50,29 @@ export function validateIncomeSourceInput(input: {
   expectedAmount?: number | null
   currency?: string
   expectedDay?: number | null
-}): string | null {
+}): Failure | null {
   if (input.name !== undefined && !input.name.trim()) {
-    return 'Source name is required'
+    return fail('Source name is required', 'sourceNameRequired')
   }
   if (
     input.currency !== undefined &&
     !(SUPPORTED_CURRENCIES as readonly string[]).includes(input.currency)
   ) {
-    return 'Unsupported currency'
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
   if (
     input.expectedAmount !== undefined &&
     input.expectedAmount !== null &&
     (!Number.isFinite(input.expectedAmount) || input.expectedAmount <= 0)
   ) {
-    return 'Expected amount must be greater than zero'
+    return fail('Expected amount must be greater than zero', 'expectedAmountPositive')
   }
   if (
     input.expectedDay !== undefined &&
     input.expectedDay !== null &&
     (!Number.isInteger(input.expectedDay) || input.expectedDay < 1 || input.expectedDay > 31)
   ) {
-    return 'Expected day must be between 1 and 31'
+    return fail('Expected day must be between 1 and 31', 'expectedDayRange')
   }
   return null
 }
@@ -103,9 +103,9 @@ export async function createIncomeSourceForUser(
   now: Date = new Date()
 ): Promise<Outcome<SerializedIncomeSource>> {
   const validationError = validateIncomeSourceInput(input)
-  if (validationError) return fail(validationError)
+  if (validationError) return validationError
   if (input.type === 'STABLE' && !input.expectedAmount) {
-    return fail('Stable sources require an expected amount')
+    return fail('Stable sources require an expected amount', 'stableNeedsAmount')
   }
 
   const source = await prisma.incomeSource.create({
@@ -141,17 +141,17 @@ export async function updateIncomeSourceForUser(
 ): Promise<Outcome<SerializedIncomeSource>> {
   // SECURITY: verify ownership
   const existing = await prisma.incomeSource.findFirst({ where: { id, userId } })
-  if (!existing) return fail('Income source not found or access denied')
+  if (!existing) return fail('Income source not found or access denied', 'incomeSourceNotFound')
 
   const validationError = validateIncomeSourceInput(input)
-  if (validationError) return fail(validationError)
+  if (validationError) return validationError
 
   // STABLE sources must end up with an expected amount after the update
   const nextType = input.type ?? existing.type
   const nextExpected =
     input.expectedAmount !== undefined ? input.expectedAmount : existing.expectedAmount
   if (nextType === 'STABLE' && !nextExpected) {
-    return fail('Stable sources require an expected amount')
+    return fail('Stable sources require an expected amount', 'stableNeedsAmount')
   }
 
   const startsAccruing =
@@ -201,12 +201,12 @@ export async function recordIncomeForUser(
   entrySource: EntrySource = 'MANUAL'
 ): Promise<Outcome<{ transaction: SerializedTransaction; monthTotal: number }>> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    return fail('Amount must be greater than zero')
+    return fail('Amount must be greater than zero', 'amountPositive')
   }
 
   const currency = input.currency || 'GEL'
   if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) {
-    return fail('Unsupported currency')
+    return fail('Unsupported currency', 'unsupportedCurrency')
   }
 
   // SECURITY: the referenced source must belong to the user
@@ -214,11 +214,11 @@ export async function recordIncomeForUser(
     const source = await prisma.incomeSource.findFirst({
       where: { id: input.incomeSourceId, userId },
     })
-    if (!source) return fail('Income source not found or access denied')
+    if (!source) return fail('Income source not found or access denied', 'incomeSourceNotFound')
     // STABLE income is accrued automatically each month — manual entries
     // would double-count it
     if (source.type === 'STABLE') {
-      return fail('Stable income is recorded automatically every month')
+      return fail('Stable income is recorded automatically every month', 'stableIncomeAutomatic')
     }
   }
 

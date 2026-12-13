@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockAuth, mockPrisma, mockIssue } = vi.hoisted(() => ({
+const { mockAuth, mockPrisma, mockIssue, mockGetLocale } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
+  mockGetLocale: vi.fn(),
   mockIssue: vi.fn(),
   mockPrisma: {
     mcpAccessToken: {
@@ -22,6 +23,9 @@ vi.mock('@/lib/services/mcp-auth', async (orig) => {
   return { ...actual, issueToken: mockIssue }
 })
 
+vi.mock('next-intl/server', () => ({ getLocale: mockGetLocale }))
+
+import ka from '@/messages/ka.json'
 import { createMcpToken, listMcpTokens, revokeMcpToken } from './mcp-token-actions'
 
 const USER_ID = 'user-1'
@@ -37,6 +41,7 @@ const ITEM = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockGetLocale.mockRejectedValue(new Error('No request scope'))
   mockAuth.mockResolvedValue({ user: { id: USER_ID } })
 })
 
@@ -146,5 +151,31 @@ describe('revokeMcpToken', () => {
     mockPrisma.mcpAccessToken.findFirst.mockResolvedValue({ id: 'tok-1', revokedAt: new Date() })
     expect(await revokeMcpToken('tok-1')).toEqual({ success: true, data: undefined })
     expect(mockPrisma.mcpAccessToken.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('MCP token messages follow the request locale', () => {
+  it('keeps the English limits as plain numbers (no digit grouping)', async () => {
+    mockGetLocale.mockRejectedValue(new Error('No request scope'))
+    expect(await createMcpToken({ name: 'Laptop', scopes: ['read'], expiresInDays: 9999 })).toEqual({
+      success: false,
+      error: 'Expiry must be between 1 and 1825 days',
+    })
+    expect(await createMcpToken({ name: 'x'.repeat(61), scopes: ['read'] })).toEqual({
+      success: false,
+      error: 'Token name must be at most 60 characters',
+    })
+  })
+
+  it('returns the validation errors in Georgian for a ka request', async () => {
+    mockGetLocale.mockResolvedValue('ka')
+    expect(await createMcpToken({ name: '  ', scopes: ['read'] })).toEqual({
+      success: false,
+      error: ka.ActionMessages.tokenNameRequired,
+    })
+    expect(await createMcpToken({ name: 'Laptop', scopes: ['read'], expiresInDays: 9999 })).toEqual({
+      success: false,
+      error: ka.ActionMessages.tokenExpiryRange.replace('{max}', '1825'),
+    })
   })
 })
